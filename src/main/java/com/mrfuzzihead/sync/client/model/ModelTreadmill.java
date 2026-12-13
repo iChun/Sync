@@ -1,0 +1,158 @@
+package com.mrfuzzihead.sync.client.model;
+
+import net.minecraft.client.model.ModelBase;
+import net.minecraft.client.model.ModelRenderer;
+
+public class ModelTreadmill extends ModelBase {
+
+    public ModelRenderer track;
+    public ModelRenderer footLegL;
+    public ModelRenderer footLegR;
+    public ModelRenderer foorFront;
+    public ModelRenderer dashboard;
+    public ModelRenderer supportR;
+    public ModelRenderer supportL;
+    public ModelRenderer skirtL;
+    public ModelRenderer skirtR;
+    public ModelRenderer sideGuardLTop;
+    public ModelRenderer sideGuardLFront;
+    public ModelRenderer sideGuardLBack;
+    public ModelRenderer sideGuardRTop;
+    public ModelRenderer sideGuardRFront;
+    public ModelRenderer sideGuardRBack;
+    public ModelRenderer sideGuardL;
+    public ModelRenderer sideGuardR;
+
+    public ModelTreadmill() {
+        this.textureWidth = 256;
+        this.textureHeight = 128;
+        this.track = new ModelRenderer(this, 0, 0);
+        this.track.addBox(-9.0F, 0.0F, -16.0F, 18, 4, 62);
+        this.track.setRotationPoint(0.0F, 17.0F, 1.0F);
+        this.track.setTextureSize(256, 128);
+        this.track.mirror = true;
+        this.setRotation(this.track, -0.0436332F, 0.0F, 0.0F);
+        this.footLegL = new ModelRenderer(this, 0, 66);
+        this.footLegL.addBox(0.0F, 0.0F, 0.0F, 1, 2, 34);
+        this.footLegL.setRotationPoint(12.5F, 22.0F, -16.0F);
+        this.footLegL.setTextureSize(256, 128);
+        this.footLegL.mirror = true;
+        this.setRotation(this.footLegL, 0.0F, 0.0F, 0.0F);
+        this.footLegR = new ModelRenderer(this, 0, 66);
+        this.footLegR.addBox(0.0F, 0.0F, 0.0F, 1, 2, 34);
+        this.footLegR.setRotationPoint(-13.5F, 22.0F, -16.0F);
+        this.footLegR.setTextureSize(256, 128);
+        this.footLegR.mirror = true;
+        this.setRotation(this.footLegR, 0.0F, 0.0F, 0.0F);
+        this.foorFront = new ModelRenderer(this, 0, 0);
+        this.foorFront.addBox(-12.5F, 0.0F, 0.0F, 25, 2, 1);
+        this.foorFront.setRotationPoint(0.0F, 22.0F, -16.0F);
+        this.foorFront.setTextureSize(256, 128);
+        this.foorFront.mirror = true;
+        this.setRotation(this.foorFront, 0.0F, 0.0F, 0.0F);
+        this.dashboard = new ModelRenderer(this, 0, 3);
+        this.dashboard.addBox(-13.0F, 0.0F, 0.0F, 26, 10, 2);
+        this.dashboard.setRotationPoint(0.0F, 6.0F, -15.0F);
+        this.dashboard.setTextureSize(256, 128);
+        this.dashboard.mirror = true;
+        this.setRotation(this.dashboard, 1.134464F, 0.0F, 0.0F);
+        this.supportR = new ModelRenderer(this, 0, 66);
+        this.supportR.addBox(0.0F, 0.0F, -1.0F, 1, 15, 2);
+        this.supportR.setRotationPoint(-13.5F, 7.0F, -11.0F);
+        this.supportR.setTextureSize(256, 128);
+        this.supportR.mirror = true;
+        this.setRotation(this.supportR, 0.0F, 0.0F, 0.0F);
+        this.supportL = new ModelRenderer(this, 0, 66);
+        this.supportL.addBox(0.0F, 0.0F, -1.0F, 1, 15, 2);
+        this.supportL.setRotationPoint(12.5F, 7.0F, -11.0F);
+        this.supportL.setTextureSize(256, 128);
+        this.supportL.mirror = true;
+        this.setRotation(this.supportL, 0.0F, 0.0F, 0.0F);
+        this.skirtL = new ModelRenderer(this, 98, 3);
+        this.skirtL.addBox(-2.0F, 0.0F, -16.0F, 4, 5, 64);
+        this.skirtL.setRotationPoint(11.0F, 16.5F, 0.0F);
+        this.skirtL.setTextureSize(256, 128);
+        this.skirtL.mirror = true;
+        this.setRotation(this.skirtL, -0.0436332F, 0.0F, 0.0F);
+        this.skirtR = new ModelRenderer(this, 98, 3);
+        this.skirtR.addBox(-2.0F, 0.0F, -16.0F, 4, 5, 64);
+        this.skirtR.setRotationPoint(-11.0F, 16.5F, 0.0F);
+        this.skirtR.setTextureSize(256, 128);
+        this.skirtR.mirror = true;
+        this.setRotation(this.skirtR, -0.0436332F, 0.0F, 0.0F);
+        this.sideGuardLTop = new ModelRenderer(this, 70, 72);
+        this.sideGuardLTop.addBox(0.0F, 2.0F, 1.0F, 1, 1, 32);
+        this.sideGuardLTop.setRotationPoint(12.5F, 5.0F, 0.0F);
+        this.sideGuardLTop.setTextureSize(256, 128);
+        this.sideGuardLTop.mirror = true;
+        this.setRotation(this.sideGuardLTop, -0.0436332F, 0.0F, 0.0F);
+        this.sideGuardLFront = new ModelRenderer(this, 146, 0);
+        this.sideGuardLFront.addBox(0.0F, 3.0F, 1.0F, 1, 11, 1);
+        this.sideGuardLFront.setRotationPoint(12.5F, 5.0F, 0.0F);
+        this.sideGuardLFront.setTextureSize(256, 128);
+        this.sideGuardLFront.mirror = true;
+        this.setRotation(this.sideGuardLFront, -0.0436332F, 0.0F, 0.0F);
+        this.sideGuardLBack = new ModelRenderer(this, 146, 0);
+        this.sideGuardLBack.addBox(0.0F, 3.0F, 32.0F, 1, 11, 1);
+        this.sideGuardLBack.setRotationPoint(12.5F, 5.0F, 0.0F);
+        this.sideGuardLBack.setTextureSize(256, 128);
+        this.sideGuardLBack.mirror = true;
+        this.setRotation(this.sideGuardLBack, -0.0436332F, 0.0F, 0.0F);
+        this.sideGuardRTop = new ModelRenderer(this, 70, 72);
+        this.sideGuardRTop.addBox(0.0F, 2.0F, 1.0F, 1, 1, 32);
+        this.sideGuardRTop.setRotationPoint(-13.5F, 5.0F, 0.0F);
+        this.sideGuardRTop.setTextureSize(256, 128);
+        this.sideGuardRTop.mirror = true;
+        this.setRotation(this.sideGuardRTop, -0.0436332F, 0.0F, 0.0F);
+        this.sideGuardRFront = new ModelRenderer(this, 146, 0);
+        this.sideGuardRFront.addBox(0.0F, 3.0F, 1.0F, 1, 11, 1);
+        this.sideGuardRFront.setRotationPoint(-13.5F, 5.0F, 0.0F);
+        this.sideGuardRFront.setTextureSize(256, 128);
+        this.sideGuardRFront.mirror = true;
+        this.setRotation(this.sideGuardRFront, -0.0436332F, 0.0F, 0.0F);
+        this.sideGuardRBack = new ModelRenderer(this, 146, 0);
+        this.sideGuardRBack.addBox(0.0F, 3.0F, 32.0F, 1, 11, 1);
+        this.sideGuardRBack.setRotationPoint(-13.5F, 5.0F, 0.0F);
+        this.sideGuardRBack.setTextureSize(256, 128);
+        this.sideGuardRBack.mirror = true;
+        this.setRotation(this.sideGuardRBack, -0.0436332F, 0.0F, 0.0F);
+        this.sideGuardL = new ModelRenderer(this, 180, 0);
+        this.sideGuardL.addBox(0.0F, 3.0F, 2.0F, 0, 10, 30);
+        this.sideGuardL.setRotationPoint(13.1F, 5.0F, 0.0F);
+        this.sideGuardL.setTextureSize(256, 128);
+        this.sideGuardL.mirror = true;
+        this.setRotation(this.sideGuardL, -0.0436332F, 0.0F, 0.0F);
+        this.sideGuardR = new ModelRenderer(this, 180, 0);
+        this.sideGuardR.addBox(0.0F, 3.0F, 2.0F, 0, 10, 30);
+        this.sideGuardR.setRotationPoint(-13.1F, 5.0F, 0.0F);
+        this.sideGuardR.setTextureSize(256, 128);
+        this.sideGuardR.mirror = true;
+        this.setRotation(this.sideGuardR, -0.0436332F, 0.0F, 0.0F);
+    }
+
+    public void render(float f5) {
+        this.track.render(f5);
+        this.footLegL.render(f5);
+        this.footLegR.render(f5);
+        this.foorFront.render(f5);
+        this.dashboard.render(f5);
+        this.supportR.render(f5);
+        this.supportL.render(f5);
+        this.skirtL.render(f5);
+        this.skirtR.render(f5);
+        this.sideGuardLTop.render(f5);
+        this.sideGuardLFront.render(f5);
+        this.sideGuardLBack.render(f5);
+        this.sideGuardRTop.render(f5);
+        this.sideGuardRFront.render(f5);
+        this.sideGuardRBack.render(f5);
+        this.sideGuardL.render(f5);
+        this.sideGuardR.render(f5);
+    }
+
+    private void setRotation(ModelRenderer model, float x, float y, float z) {
+        model.rotateAngleX = x;
+        model.rotateAngleY = y;
+        model.rotateAngleZ = z;
+    }
+}

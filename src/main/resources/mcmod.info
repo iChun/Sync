@@ -1,21 +1,24 @@
-[
 {
-  "modid" : "sync",
-  "name" : "Sync",
-  "version" : "${version}",
-  "url" : "http://ichun.us/mods/sync/",
-  "credits" : "",
-  "authors": [
-    "iChun"
-  ],
-  "description": "Sync mod, made for ModJam 3. Allows multiple player instances.",
-  "logoFile" : "",
-  "updateUrl" : "",
-  "parent" : "",
-  "screenshots": [
-  ],
-  "dependancies": [
-    "forge"
-  ]
+	"modListVersion": 2,
+	"modList": [{
+		"modid": "${modId}",
+		"name": "${modName}",
+		"description": "Sync mod, made for ModJam 3. Allows multiple player instances",
+		"version": "${modVersion}",
+		"mcversion": "${minecraftVersion}",
+		"url": "https://github.com/MrFuzzihead/Sync-Legacy",
+		"updateUrl": "https://github.com/MrFuzzihead/Sync-Legacy/releases/latest",
+		"authorList": [
+			"MrFuzzihead",
+			"iChun"
+		],
+		"credits": "iChun",
+		"logoFile": "",
+		"screenshots": [],
+		"parent": "",
+		"requiredMods": [],
+		"dependencies": [],
+		"dependants": [],
+		"useDependencyInformation": false
+	}]
 }
-]
