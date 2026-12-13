@@ -84,6 +84,37 @@ Will register EntityWolf with the power of 4
 
 ====================
 
+Testing:
+
+The build ships three layers of automated tests.
+
+Unit tests (JUnit 4 + Mockito) live in src/test/java and run on a Java 8 toolchain because the mod targets
+Java 8 bytecode. They cover the headless logic: the shell registry, the network packet codecs, the tile
+entities, the dual block, the items and the mod-lifecycle event handler.
+
+    ./gradlew test
+
+JaCoCo is attached to the test run. The reports land in build/reports/jacoco/test, and `check` fails the build
+when line or branch coverage drops below the floor configured in addon.gradle.kts:
+
+    ./gradlew jacocoTestReport
+    ./gradlew jacocoTestCoverageVerification
+    ./gradlew check
+
+In-game tests live in src/gameTest/java behind a separate `gameTest` source set, so they never reach the
+published jar. `gameTestServer` boots a real dedicated server, runs the assertions in
+com.mrfuzzihead.sync.gametest, prints a per-check log, then exits with status 0 (SYNC_GAMETEST_OK) or 1
+(SYNC_GAMETEST_FAILED):
+
+    mkdir -p run/server && echo "eula=true" > run/server/eula.txt
+    ./gradlew gameTestServer
+
+The game test is not instrumented for coverage: in a Forge 1.7.10 dev launch the runtime class bytes differ from
+the compiled classes, so an in-game exec file cannot be merged into the unit-test report. JaCoCo measures the
+headless suite, which is where the reproducible number lives.
+
+====================
+
 Trivia:
 
 This mod is loosely based off CorridorDigital's Sync web series

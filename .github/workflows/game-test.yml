@@ -1,0 +1,59 @@
+name: Game test
+
+# Boots a real dedicated server with the test-only `gameTest` source set on the classpath and runs the in-game
+# assertions in com.mrfuzzihead.sync.gametest. The reusable GTNH build workflow already runs the JUnit suite and
+# the JaCoCo floor through `check`, so this workflow is only about the live game.
+#
+# `./gradlew gameTestServer` forwards to runServer with sync.gameTest=true and the JaCoCo agent attached. The test
+# mod prints a summary, then SYNC_GAMETEST_OK and exits the JVM with status 0. A crash mid-run therefore fails the
+# log assertions below instead of silently passing.
+
+on:
+  pull_request:
+    branches: [ master, main ]
+  push:
+    branches: [ master, main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  game-test:
+    name: In-game assertions
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept the Minecraft EULA
+        run: mkdir -p run/server && echo "eula=true" > run/server/eula.txt
+
+      - name: Run the game tests
+        run: ./gradlew gameTestServer --stacktrace
+
+      - name: Check the marker
+        # Grep every log: FML also writes fml-junk-earlystartup.log, which sorts before latest.log.
+        run: |
+          ls -l run/server/logs/ || true
+          test -n "$(ls run/server/logs/*.log 2>/dev/null)" || { echo "no server log was written"; exit 1; }
+          grep -hE "\[SYNC-GAMETEST\] [0-9]+/[0-9]+ checks passed" run/server/logs/*.log || true
+          grep -hq "SYNC_GAMETEST_OK" run/server/logs/*.log
+          ! grep -hq "SYNC_GAMETEST_FAILED" run/server/logs/*.log
+
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-test-log
+          path: run/server/logs/
+          if-no-files-found: warn
