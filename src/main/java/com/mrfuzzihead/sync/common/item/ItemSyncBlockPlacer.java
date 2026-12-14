@@ -13,7 +13,8 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
-import com.mrfuzzihead.sync.common.Sync;
+import com.mrfuzzihead.sync.Sync;
+import com.mrfuzzihead.sync.common.block.BlockDualVertical;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityDualVertical;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityTreadmill;
 
@@ -35,16 +36,17 @@ public class ItemSyncBlockPlacer extends Item {
 
     @SideOnly(Side.CLIENT)
     public void getSubItems(Item item, CreativeTabs tab, List itemList) {
-        itemList.add(new ItemStack(item, 1, 0));
-        itemList.add(new ItemStack(item, 1, 1));
-        itemList.add(new ItemStack(item, 1, 2));
+        itemList.add(new ItemStack(item, 1, BlockDualVertical.META_SHELL_CONSTRUCTOR));
+        itemList.add(new ItemStack(item, 1, BlockDualVertical.META_SHELL_STORAGE));
+        itemList.add(new ItemStack(item, 1, BlockDualVertical.META_TREADMILL));
     }
 
     public String getUnlocalizedName(ItemStack is) {
-        if (is.getItemDamage() == 1) {
+        if (is.getItemDamage() == BlockDualVertical.META_SHELL_STORAGE) {
             return "item.Sync_ShellStorage";
         } else {
-            return is.getItemDamage() == 2 ? "item.Sync_Treadmill" : "item.Sync_ShellConstructor";
+            return is.getItemDamage() == BlockDualVertical.META_TREADMILL ? "item.Sync_Treadmill"
+                : "item.Sync_ShellConstructor";
         }
     }
 
@@ -87,7 +89,7 @@ public class ItemSyncBlockPlacer extends Item {
             return false;
         } else {
             Block block1 = Sync.blockDualVertical;
-            if (par1ItemStack.getItemDamage() == 2) {
+            if (par1ItemStack.getItemDamage() == BlockDualVertical.META_TREADMILL) {
                 int face = MathHelper.floor_double(par2EntityPlayer.rotationYaw * 4.0F / 360.0F + 0.5) & 3;
                 int ii = face == 1 ? par4 - 1 : (face == 3 ? par4 + 1 : par4);
                 int kk = face == 0 ? par6 + 1 : (face == 2 ? par6 - 1 : par6);

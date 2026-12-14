@@ -2,7 +2,11 @@ package com.mrfuzzihead.sync.client.render;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
@@ -17,14 +21,32 @@ import org.lwjgl.opengl.GL11;
 
 import com.mrfuzzihead.sync.client.entity.EntityShellDestruction;
 import com.mrfuzzihead.sync.client.model.ModelPixel;
-
-import cpw.mods.fml.common.ObfuscationReflectionHelper;
+import com.mrfuzzihead.sync.mixins.early.ThreadDownloadImageDataAccessor;
 
 public class RenderShellDestruction extends Render {
 
-    public HashMap<ResourceLocation, BufferedImage[]> restitchedSkins = new HashMap<>();
-    public HashMap<ResourceLocation, int[]> restitchedSkinsId = new HashMap<>();
-    public ModelPixel model = new ModelPixel();
+    /** Maximum number of restitched skin entries kept in each client-side cache. */
+    public static final int MAX_RESTITCHED_SKINS = 16;
+
+    /** One model shared by every destruction renderer and entity instead of one per death. */
+    public static final ModelPixel SHARED_MODEL = new ModelPixel();
+
+    public final ModelPixel model = SHARED_MODEL;
+
+    public final LinkedHashMap<ResourceLocation, BufferedImage[]> restitchedSkins = new LinkedHashMap<>(
+        16,
+        0.75F,
+        true);
+    public final LinkedHashMap<ResourceLocation, int[]> restitchedSkinsId = new LinkedHashMap<>(16, 0.75F, true);
+
+    private static final Set<RenderShellDestruction> INSTANCES = Collections
+        .newSetFromMap(new WeakHashMap<RenderShellDestruction, Boolean>());
+
+    public RenderShellDestruction() {
+        synchronized (INSTANCES) {
+            INSTANCES.add(this);
+        }
+    }
 
     protected ResourceLocation getEntityTexture(Entity entity) {
         return AbstractClientPlayer.locationStevePng;
@@ -35,8 +57,8 @@ public class RenderShellDestruction extends Render {
         GL11.glPushMatrix();
         GL11.glTranslatef((float) d, (float) d1, (float) d2);
         GL11.glScalef(-1.0F, -1.0F, 1.0F);
-        sd.model.rand.setSeed(entity.hashCode());
-        BufferedImage[] skins = this.restitchedSkins.get(sd.txLocation);
+        this.model.rand.setSeed(entity.hashCode());
+        BufferedImage[] skins = this.getCachedSkins(sd.txLocation);
         if (skins == null) {
             ITextureObject obj = Minecraft.getMinecraft()
                 .getTextureManager()
@@ -44,10 +66,7 @@ public class RenderShellDestruction extends Render {
             if (obj instanceof ThreadDownloadImageData) {
                 try {
                     ThreadDownloadImageData imgDat = (ThreadDownloadImageData) obj;
-                    BufferedImage img = (BufferedImage) ObfuscationReflectionHelper.getPrivateValue(
-                        ThreadDownloadImageData.class,
-                        imgDat,
-                        new String[] { "bufferedImage", "bufferedImage" });
+                    BufferedImage img = ((ThreadDownloadImageDataAccessor) imgDat).getBufferedImage();
                     if (img != null) {
                         int[] imgId = new int[4];
                         skins = new BufferedImage[4];
@@ -114,8 +133,7 @@ public class RenderShellDestruction extends Render {
                             skins[j] = tmp;
                         }
 
-                        this.restitchedSkinsId.put(sd.txLocation, imgId);
-                        this.restitchedSkins.put(sd.txLocation, skins);
+                        this.putCachedSkin(sd.txLocation, skins, imgId);
                     }
                 } catch (Exception var36) {
                     var36.printStackTrace();
@@ -123,7 +141,7 @@ public class RenderShellDestruction extends Render {
             }
         }
 
-        sd.model.renderPlayer(
+        this.model.renderPlayer(
             sd.progress,
             sd.renderYaw,
             sd.yaw,
@@ -132,7 +150,86 @@ public class RenderShellDestruction extends Render {
             sd.limbSwinggAmount,
             0.0625F,
             f1,
-            this.restitchedSkinsId.get(sd.txLocation));
+            this.getCachedSkinIds(sd.txLocation));
         GL11.glPopMatrix();
+    }
+
+    /**
+     * Deletes every cached restitched skin texture across active renderers. Called on client disconnect/world unload.
+     */
+    public static void clearSkinCaches() {
+        Set<RenderShellDestruction> snapshot;
+        synchronized (INSTANCES) {
+            snapshot = new HashSet<>(INSTANCES);
+        }
+
+        for (RenderShellDestruction renderer : snapshot) {
+            renderer.clearSkinCache();
+        }
+    }
+
+    public void clearSkinCache() {
+        for (int[] ids : this.restitchedSkinsId.values()) {
+            this.deleteTextureIds(ids);
+        }
+        this.restitchedSkinsId.clear();
+        this.restitchedSkins.clear();
+    }
+
+    private BufferedImage[] getCachedSkins(ResourceLocation key) {
+        BufferedImage[] skins = this.restitchedSkins.get(key);
+        this.restitchedSkinsId.get(key);
+        return skins;
+    }
+
+    private int[] getCachedSkinIds(ResourceLocation key) {
+        int[] ids = this.restitchedSkinsId.get(key);
+        this.restitchedSkins.get(key);
+        return ids;
+    }
+
+    void putCachedSkin(ResourceLocation key, BufferedImage[] skins, int[] ids) {
+        int[] previous = this.restitchedSkinsId.put(key, ids);
+        if (previous != null && previous != ids) {
+            this.deleteTextureIds(previous);
+        }
+        this.restitchedSkins.put(key, skins);
+        this.evictOverflow();
+    }
+
+    private void evictOverflow() {
+        while (this.restitchedSkins.size() > MAX_RESTITCHED_SKINS) {
+            ResourceLocation eldest = this.restitchedSkins.keySet()
+                .iterator()
+                .next();
+            this.restitchedSkins.remove(eldest);
+            int[] ids = this.restitchedSkinsId.remove(eldest);
+            this.deleteTextureIds(ids);
+        }
+
+        while (this.restitchedSkinsId.size() > MAX_RESTITCHED_SKINS) {
+            ResourceLocation eldest = this.restitchedSkinsId.keySet()
+                .iterator()
+                .next();
+            int[] ids = this.restitchedSkinsId.remove(eldest);
+            this.restitchedSkins.remove(eldest);
+            this.deleteTextureIds(ids);
+        }
+    }
+
+    private void deleteTextureIds(int[] ids) {
+        if (ids == null) {
+            return;
+        }
+        for (int id : ids) {
+            if (id > 0) {
+                this.deleteTexture(id);
+            }
+        }
+    }
+
+    /** Deletes one GL texture name. Overridable so headless tests can observe cache eviction without an GL context. */
+    protected void deleteTexture(int textureId) {
+        GL11.glDeleteTextures(textureId);
     }
 }

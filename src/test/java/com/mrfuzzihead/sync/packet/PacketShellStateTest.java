@@ -4,16 +4,30 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityClientPlayerMP;
+import net.minecraft.client.multiplayer.WorldClient;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.nbt.NBTTagCompound;
 
+import org.junit.After;
 import org.junit.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
 import com.mrfuzzihead.sync.common.packet.PacketShellState;
 import com.mrfuzzihead.sync.common.shell.ShellState;
+import com.mrfuzzihead.sync.common.tileentity.TileEntityDualVertical;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityShellConstructor;
+import com.mrfuzzihead.sync.common.tileentity.TileEntityShellStorage;
 
 import cpw.mods.fml.relauncher.Side;
 import io.netty.buffer.ByteBuf;
@@ -22,6 +36,39 @@ import io.netty.buffer.Unpooled;
 public class PacketShellStateTest extends PacketTestSupport {
 
     private static final int REQUIREMENT = 500;
+
+    private MockedStatic<Minecraft> minecraftStatic;
+    private MockedStatic<TileEntityDualVertical> dualVerticalStatic;
+    private MockedStatic<TileEntityShellStorage> storageStatic;
+
+    @After
+    public void closeStaticMocks() {
+        if (dualVerticalStatic != null) {
+            dualVerticalStatic.close();
+            dualVerticalStatic = null;
+        }
+        if (storageStatic != null) {
+            storageStatic.close();
+            storageStatic = null;
+        }
+        if (minecraftStatic != null) {
+            minecraftStatic.close();
+            minecraftStatic = null;
+        }
+    }
+
+    private WorldClient installMinecraft() {
+        WorldClient world = mock(WorldClient.class);
+        EntityClientPlayerMP player = mock(EntityClientPlayerMP.class);
+        when(player.getCommandSenderName()).thenReturn("Alice");
+        Minecraft mc = mock(Minecraft.class);
+        setField(mc, "theWorld", world);
+        setField(mc, "thePlayer", player);
+        minecraftStatic = Mockito.mockStatic(Minecraft.class);
+        minecraftStatic.when(Minecraft::getMinecraft)
+            .thenReturn(mc);
+        return world;
+    }
 
     private TestDualVertical newShell(int x, int y, int z, int dim, String dimName) {
         TestDualVertical shell = new TestDualVertical();
@@ -100,8 +147,7 @@ public class PacketShellStateTest extends PacketTestSupport {
         assertFalse(decoded.isHome);
         assertNull(decoded.tag);
         assertEquals(5.0F, decoded.powerReceived, 0.0F);
-        // writeTo always writes the inventory tag, but readFrom skips it for constructors.
-        assertTrue(buffer.readableBytes() > 0);
+        assertEquals(0, buffer.readableBytes());
     }
 
     @Test
@@ -187,5 +233,117 @@ public class PacketShellStateTest extends PacketTestSupport {
         assertTrue(state.matches(new ShellState(10, 20, 30, -1)));
         assertFalse(state.matches(new ShellState(10, 20, 30, 0)));
         assertFalse(state.matches(new ShellState(10, 20, 31, -1)));
+    }
+
+    @Test
+    public void applyClientCreatesPlayerAndAppliesInventoryEquipmentWhenAbsent() {
+        WorldClient world = installMinecraft();
+        EntityPlayer preview = mock(EntityPlayer.class);
+        storageStatic = Mockito.mockStatic(TileEntityShellStorage.class);
+        storageStatic.when(() -> TileEntityShellStorage.createPlayer(eq(world), eq("Alice")))
+            .thenReturn(preview);
+        dualVerticalStatic = Mockito.mockStatic(TileEntityDualVertical.class);
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("Inventory", 0);
+
+        PacketShellState packet = new PacketShellState();
+        packet.x = 10;
+        packet.y = 20;
+        packet.z = 30;
+        packet.dim = -1;
+        packet.buildProgress = 75.0F;
+        packet.powerReceived = 15.0F;
+        packet.name = "Base One";
+        packet.dimName = "The Nether";
+        packet.isConstructor = false;
+        packet.isHome = true;
+        packet.tag = tag;
+
+        packet.execute(Side.CLIENT, null);
+
+        assertEquals(1, tickHandlerClient.shells.size());
+        ShellState state = tickHandlerClient.shells.get(0);
+        assertSame(preview, state.playerState);
+        assertEquals("Base One", state.name);
+        assertEquals("The Nether", state.dimName);
+        assertEquals(75.0F, state.buildProgress, 0.0F);
+        assertEquals(15.0F, state.powerReceived, 0.0F);
+        assertTrue(state.isHome);
+        dualVerticalStatic.verify(() -> TileEntityDualVertical.addShowableEquipToPlayer(eq(preview), eq(tag)));
+    }
+
+    @Test
+    public void applyClientReusesExistingPlayerStateAndSkipsTagWithoutInventory() {
+        installMinecraft();
+        dualVerticalStatic = Mockito.mockStatic(TileEntityDualVertical.class);
+        EntityPlayer preview = mock(EntityPlayer.class);
+        ShellState existing = new ShellState(5, 6, 7, 0);
+        existing.playerState = preview;
+        tickHandlerClient.shells.add(existing);
+
+        PacketShellState packet = new PacketShellState();
+        packet.x = 5;
+        packet.y = 6;
+        packet.z = 7;
+        packet.dim = 0;
+        packet.isConstructor = false;
+        packet.tag = new NBTTagCompound();
+
+        packet.execute(Side.CLIENT, null);
+
+        assertEquals(1, tickHandlerClient.shells.size());
+        assertSame(preview, tickHandlerClient.shells.get(0).playerState);
+        dualVerticalStatic.verify(() -> TileEntityDualVertical.addShowableEquipToPlayer(any(), any()), never());
+    }
+
+    @Test
+    public void applyClientSkipsEquipmentForConstructorEvenWithTag() {
+        installMinecraft();
+        dualVerticalStatic = Mockito.mockStatic(TileEntityDualVertical.class);
+        EntityPlayer preview = mock(EntityPlayer.class);
+        ShellState existing = new ShellState(1, 2, 3, 0);
+        existing.playerState = preview;
+        tickHandlerClient.shells.add(existing);
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("Inventory", 0);
+
+        PacketShellState packet = new PacketShellState();
+        packet.x = 1;
+        packet.y = 2;
+        packet.z = 3;
+        packet.dim = 0;
+        packet.isConstructor = true;
+        packet.tag = tag;
+
+        packet.execute(Side.CLIENT, null);
+
+        assertEquals(1, tickHandlerClient.shells.size());
+        assertTrue(tickHandlerClient.shells.get(0).isConstructor);
+        assertSame(preview, tickHandlerClient.shells.get(0).playerState);
+        dualVerticalStatic.verify(() -> TileEntityDualVertical.addShowableEquipToPlayer(any(), any()), never());
+    }
+
+    @Test
+    public void applyClientSkipsEquipmentWhenTagIsNull() {
+        installMinecraft();
+        dualVerticalStatic = Mockito.mockStatic(TileEntityDualVertical.class);
+        EntityPlayer preview = mock(EntityPlayer.class);
+        ShellState existing = new ShellState(4, 5, 6, -1);
+        existing.playerState = preview;
+        tickHandlerClient.shells.add(existing);
+
+        PacketShellState packet = new PacketShellState();
+        packet.x = 4;
+        packet.y = 5;
+        packet.z = 6;
+        packet.dim = -1;
+        packet.isConstructor = false;
+        packet.tag = null;
+
+        packet.execute(Side.CLIENT, null);
+
+        assertEquals(1, tickHandlerClient.shells.size());
+        assertSame(preview, tickHandlerClient.shells.get(0).playerState);
+        dualVerticalStatic.verify(() -> TileEntityDualVertical.addShowableEquipToPlayer(any(), any()), never());
     }
 }

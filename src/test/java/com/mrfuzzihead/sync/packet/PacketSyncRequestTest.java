@@ -2,9 +2,13 @@ package com.mrfuzzihead.sync.packet;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,8 +22,10 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.management.ItemInWorldManager;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings.GameType;
+import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.MinecraftForge;
 
@@ -31,7 +37,9 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import com.mrfuzzihead.sync.api.SyncStartEvent;
+import com.mrfuzzihead.sync.common.core.ServerTaskQueue;
 import com.mrfuzzihead.sync.common.packet.PacketPlayerDeath;
+import com.mrfuzzihead.sync.common.packet.PacketSyncConfirm;
 import com.mrfuzzihead.sync.common.packet.PacketSyncRequest;
 import com.mrfuzzihead.sync.common.packet.PacketZoomCamera;
 import com.mrfuzzihead.sync.common.shell.ShellHandler;
@@ -60,6 +68,7 @@ public class PacketSyncRequestTest extends PacketTestSupport {
 
     private WorldServer originWorld;
     private WorldServer shellWorld;
+    private IChunkProvider shellChunkProvider;
 
     private EventBus eventBus;
     private EventBus originalEventBus;
@@ -91,6 +100,9 @@ public class PacketSyncRequestTest extends PacketTestSupport {
 
         originWorld = mock(WorldServer.class);
         shellWorld = mock(WorldServer.class);
+        shellChunkProvider = mock(IChunkProvider.class);
+        when(shellWorld.getChunkProvider()).thenReturn(shellChunkProvider);
+        when(shellChunkProvider.chunkExists(Mockito.anyInt(), Mockito.anyInt())).thenReturn(true);
         dimensionManager.when(() -> DimensionManager.getWorld(0))
             .thenReturn(originWorld);
         dimensionManager.when(() -> DimensionManager.getWorld(1))
@@ -99,6 +111,7 @@ public class PacketSyncRequestTest extends PacketTestSupport {
 
     @After
     public void closeStaticEntryPoints() {
+        ServerTaskQueue.clear();
         swapEventBus(originalEventBus);
         shellHandler.close();
         packetHandler.close();
@@ -109,7 +122,7 @@ public class PacketSyncRequestTest extends PacketTestSupport {
     public void roundTripsAllEightCoordinates() {
         ByteBuf buffer = Unpooled.buffer();
         new PacketSyncRequest(1, 2, 3, 0, 4, 5, 6, 1).writeTo(buffer, Side.SERVER);
-        assertEquals(32, buffer.readableBytes());
+        assertEquals(33, buffer.readableBytes());
 
         PacketSyncRequest decoded = new PacketSyncRequest();
         decoded.readFrom(buffer, Side.SERVER);
@@ -122,6 +135,20 @@ public class PacketSyncRequestTest extends PacketTestSupport {
         assertEquals(5, decoded.shellPosY);
         assertEquals(6, decoded.shellPosZ);
         assertEquals(1, decoded.shellDimID);
+        assertFalse(decoded.confirmed);
+        assertEquals(0, buffer.readableBytes());
+    }
+
+    @Test
+    public void roundTripsTheConfirmedFlag() {
+        ByteBuf buffer = Unpooled.buffer();
+        new PacketSyncRequest(1, 2, 3, 0, 4, 5, 6, 1, true).writeTo(buffer, Side.SERVER);
+        assertEquals(33, buffer.readableBytes());
+
+        PacketSyncRequest decoded = new PacketSyncRequest();
+        decoded.readFrom(buffer, Side.SERVER);
+
+        assertTrue(decoded.confirmed);
         assertEquals(0, buffer.readableBytes());
     }
 
@@ -146,6 +173,7 @@ public class PacketSyncRequestTest extends PacketTestSupport {
             .thenReturn(null);
 
         request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
 
         verifyShellRefresh(player);
         assertTrue(sentToPlayer.isEmpty());
@@ -160,10 +188,171 @@ public class PacketSyncRequestTest extends PacketTestSupport {
             .thenReturn(null);
 
         request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
 
         verifyShellRefresh(player);
         assertTrue(sentToPlayer.isEmpty());
         assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void aNonPlayerMPRequestIsIgnoredWithoutMutation() {
+        EntityPlayer player = mock(EntityPlayer.class);
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true));
+        assertFalse(origin.occupied);
+        assertFalse(origin.syncing);
+        assertEquals(0, target.resyncPlayer);
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void aNonPlayerMPUnconfirmedUnloadedChunkRefreshesWithoutAConfirmPacket() {
+        EntityPlayer player = mock(EntityPlayer.class);
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+        when(shellChunkProvider.chunkExists(4 >> 4, 6 >> 4)).thenReturn(false);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true));
+        assertTrue(sentToPlayer.isEmpty());
+        assertFalse(origin.occupied);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void aNonPlayerMPMissingTargetWorldRefreshesWithoutAWarning() {
+        EntityPlayer player = mock(EntityPlayer.class);
+        dimensionManager.when(() -> DimensionManager.getWorld(1))
+            .thenReturn(null);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true));
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void aMissingTargetWorldWarnsThePlayer() {
+        EntityPlayerMP player = mockPlayer();
+        dimensionManager.when(() -> DimensionManager.getWorld(1))
+            .thenReturn(null);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        assertEquals("chat.sync.targetUnavailable", singleChatMessage(player));
+        verifyShellRefresh(player);
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void aMissingTargetShellWarnsThePlayer() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        when(originWorld.getTileEntity(1, 2, 3)).thenReturn(origin);
+        when(shellWorld.getTileEntity(4, 5, 6)).thenReturn(null);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        assertEquals("chat.sync.targetUnavailable", singleChatMessage(player));
+        verifyShellRefresh(player);
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertFalse(origin.occupied);
+        assertFalse(origin.syncing);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void unconfirmedUnloadedTargetChunkRequestsConfirmationWithoutSyncing() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+        when(shellChunkProvider.chunkExists(4 >> 4, 6 >> 4)).thenReturn(false);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verify(player, Mockito.never()).addChatMessage(any(ChatComponentTranslation.class));
+        assertEquals(1, sentToPlayer.size());
+        PacketSyncConfirm confirm = (PacketSyncConfirm) sentToPlayer.get(0);
+        assertEquals(4, confirm.x);
+        assertEquals(5, confirm.y);
+        assertEquals(6, confirm.z);
+        assertEquals(1, confirm.dim);
+        verifyShellRefresh(player);
+        assertFalse(origin.occupied);
+        assertFalse(origin.syncing);
+        assertEquals(0, origin.occupationTime);
+        assertEquals(0, target.resyncPlayer);
+        assertNull(target.resyncOrigin);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+    }
+
+    @Test
+    public void confirmedUnloadedTargetChunkWarnsAndStillSyncs() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+        when(shellChunkProvider.chunkExists(4 >> 4, 6 >> 4)).thenReturn(false);
+
+        request(true).execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        assertEquals("chat.sync.targetChunkUnloaded", singleChatMessage(player));
+        assertTrue(origin.occupied);
+        assertTrue(origin.syncing);
+        assertEquals(40, origin.occupationTime);
+        assertEquals(TileEntityDualVertical.RESYNC_START, target.resyncPlayer);
+        assertSame(origin, target.resyncOrigin);
+        assertSame(target, ShellHandler.syncInProgress.get(PLAYER_NAME));
+        assertEquals(1, sentToPlayer.size());
+        assertTrue(sentToPlayer.get(0) instanceof PacketZoomCamera);
+        assertEquals(1, sentToAll.size());
+    }
+
+    @Test
+    public void loadedTargetChunkSyncsWithoutConfirmation() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verify(player, Mockito.never()).addChatMessage(any(ChatComponentTranslation.class));
+        assertEquals(1, sentToPlayer.size());
+        assertTrue(sentToPlayer.get(0) instanceof PacketZoomCamera);
+        assertTrue(origin.occupied);
+        assertSame(target, ShellHandler.syncInProgress.get(PLAYER_NAME));
+        assertEquals(1, sentToAll.size());
     }
 
     @Test
@@ -173,6 +362,7 @@ public class PacketSyncRequestTest extends PacketTestSupport {
         when(shellWorld.getTileEntity(4, 5, 6)).thenReturn(null);
 
         request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
 
         verifyShellRefresh(player);
         assertTrue(sentToPlayer.isEmpty());
@@ -181,11 +371,13 @@ public class PacketSyncRequestTest extends PacketTestSupport {
     @Test
     public void originShellOwnedByAnotherPlayerRefreshesPlayerShells() {
         EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
         TileEntityShellStorage origin = mockOriginShell("Somebody Else");
         TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
         wireTiles(origin, target);
 
         request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
 
         verifyShellRefresh(player);
         assertTrue(sentToPlayer.isEmpty());
@@ -195,11 +387,13 @@ public class PacketSyncRequestTest extends PacketTestSupport {
     @Test
     public void targetShellOwnedByAnotherPlayerRefreshesPlayerShells() {
         EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
         TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
         TileEntityDualVertical target = mockTargetShell("Somebody Else");
         wireTiles(origin, target);
 
         request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
 
         verifyShellRefresh(player);
         assertTrue(sentToPlayer.isEmpty());
@@ -208,11 +402,13 @@ public class PacketSyncRequestTest extends PacketTestSupport {
     @Test
     public void unfinishedConstructorRefreshesPlayerShells() {
         EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
         TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
         TileEntityShellConstructor target = mockConstructionTarget(REQUIREMENT - 1);
         wireTiles(origin, target);
 
         request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
 
         verifyShellRefresh(player);
         assertTrue(sentToPlayer.isEmpty());
@@ -222,6 +418,7 @@ public class PacketSyncRequestTest extends PacketTestSupport {
     @Test
     public void storageTargetThatIsNotSyncingRefreshesPlayerShells() {
         EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
         TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
         TileEntityShellStorage target = mock(TileEntityShellStorage.class);
         when(target.getPlayerName()).thenReturn(PLAYER_NAME);
@@ -232,6 +429,7 @@ public class PacketSyncRequestTest extends PacketTestSupport {
         wireTiles(origin, target);
 
         request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
 
         verifyShellRefresh(player);
         assertTrue(sentToPlayer.isEmpty());
@@ -241,11 +439,13 @@ public class PacketSyncRequestTest extends PacketTestSupport {
     @Test
     public void constructorThatReachedRequirementIsAccepted() {
         EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
         TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
         TileEntityShellConstructor target = mockConstructionTarget(REQUIREMENT);
         wireTiles(origin, target);
 
         request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
 
         shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true), Mockito.times(0));
         assertEquals(1, sentToPlayer.size());
@@ -255,6 +455,7 @@ public class PacketSyncRequestTest extends PacketTestSupport {
     @Test
     public void validRequestStartsTheTransfer() {
         EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
         TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
         TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
         wireTiles(origin, target);
@@ -265,12 +466,14 @@ public class PacketSyncRequestTest extends PacketTestSupport {
         when(target.getPlayerNBT()).thenReturn(new NBTTagCompound());
 
         request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
 
         ArgumentCaptor<SyncStartEvent> eventCaptor = ArgumentCaptor.forClass(SyncStartEvent.class);
         verify(eventBus).post(eventCaptor.capture());
         SyncStartEvent event = eventCaptor.getValue();
 
         shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true), Mockito.times(0));
+        verify(player).getDistanceSq(1.5D, 2.0D, 3.5D);
         verify(player).extinguish();
         verify(player).writeToNBT(any(NBTTagCompound.class));
 
@@ -308,7 +511,10 @@ public class PacketSyncRequestTest extends PacketTestSupport {
         assertEquals(PLAYER_NAME, death.playerName);
         assertFalse(death.doDeathAnim);
 
-        assertSame(previewTag, event.prevPlayerTag);
+        // The event now fires before any mutation, so it carries copies of the shell tags.
+        assertNotSame(previewTag, event.prevPlayerTag);
+        assertEquals(1, event.prevPlayerTag.getInteger("Preview"));
+        assertSame(target, event.getShell());
         assertEquals(4, event.x);
         assertEquals(5, event.y);
         assertEquals(6, event.z);
@@ -316,8 +522,74 @@ public class PacketSyncRequestTest extends PacketTestSupport {
     }
 
     @Test
-    public void originThatIsNotStorageSkipsThePlayerSnapshot() {
+    public void canceledSyncStartEventAbortsBeforeAnyStateChange() {
         EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        when(eventBus.post(any())).thenReturn(true);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        assertFalse(origin.occupied);
+        assertFalse(origin.syncing);
+        assertEquals(0, origin.occupationTime);
+        assertEquals(0, origin.canSavePlayer);
+        assertEquals(0, target.resyncPlayer);
+        assertNull(target.resyncOrigin);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+
+        verify(origin, Mockito.never()).setPlayerName(anyString());
+        verify(origin, Mockito.never()).setPlayerNBT(any(NBTTagCompound.class));
+        verify(player, Mockito.never()).extinguish();
+        verify(player, Mockito.never()).writeToNBT(any(NBTTagCompound.class));
+
+        verifyShellRefresh(player);
+    }
+
+    @Test
+    public void theEventIsPostedBeforeTheTargetIsMutated() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        List<SyncStartEvent> posted = new ArrayList<>();
+        Mockito.doAnswer(invocation -> {
+            posted.add(invocation.getArgument(0, SyncStartEvent.class));
+            assertFalse("origin must not be occupied at post time", origin.occupied);
+            assertEquals(0, target.resyncPlayer);
+            assertEquals(0, origin.canSavePlayer);
+            assertTrue(ShellHandler.syncInProgress.isEmpty());
+            return false;
+        })
+            .when(eventBus)
+            .post(any());
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        assertEquals(1, posted.size());
+        SyncStartEvent event = posted.get(0);
+        assertSame(target, event.getShell());
+        assertSame(player, event.entityPlayer);
+
+        // The transfer still completes once the event is not canceled.
+        assertEquals(TileEntityDualVertical.RESYNC_START, target.resyncPlayer);
+        assertTrue(origin.occupied);
+        assertSame(target, ShellHandler.syncInProgress.get(PLAYER_NAME));
+    }
+
+    @Test
+    public void originThatIsNotStorageIsRejected() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
         TileEntityDualVertical origin = mock(TileEntityDualVertical.class);
         when(origin.getPlayerName()).thenReturn(PLAYER_NAME);
         origin.xCoord = 1;
@@ -328,21 +600,370 @@ public class PacketSyncRequestTest extends PacketTestSupport {
         wireTiles(origin, target);
 
         request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
 
+        verifyShellRefresh(player);
         verify(player, Mockito.never()).writeToNBT(any(NBTTagCompound.class));
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertEquals(0, target.resyncPlayer);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void playerOutsideTheOriginDimensionIsRejected() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        player.dimension = 1;
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verifyShellRefresh(player);
+        verify(player, Mockito.never()).writeToNBT(any(NBTTagCompound.class));
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertEquals(0, target.resyncPlayer);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void playerTooFarFromTheOriginIsRejected() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        when(player.getDistanceSq(anyDouble(), anyDouble(), anyDouble())).thenReturn(25.0D);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verifyShellRefresh(player);
+        verify(player, Mockito.never()).writeToNBT(any(NBTTagCompound.class));
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertEquals(0, target.resyncPlayer);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void playerAtTheOriginBoundaryIsAccepted() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        when(player.getDistanceSq(anyDouble(), anyDouble(), anyDouble())).thenReturn(1.0D);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verify(player).getDistanceSq(1.5D, 2.0D, 3.5D);
+        shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true), Mockito.times(0));
+        assertEquals(1, sentToPlayer.size());
+        assertEquals(1, sentToAll.size());
+        assertEquals(120, target.resyncPlayer);
+        assertSame(target, ShellHandler.syncInProgress.get(PLAYER_NAME));
+    }
+
+    @Test
+    public void topHalfOriginIsResolvedToItsPair() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage originBottom = mockOriginShell(PLAYER_NAME);
+        TileEntityShellStorage originTop = mock(TileEntityShellStorage.class);
+        when(originTop.getPlayerName()).thenReturn(PLAYER_NAME);
+        originTop.xCoord = 1;
+        originTop.yCoord = 3;
+        originTop.zCoord = 3;
+        originTop.face = 2;
+        originTop.top = true;
+        originTop.pair = originBottom;
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(originTop, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true), Mockito.times(0));
+        verify(originBottom).setPlayerName(PLAYER_NAME);
+        verify(originTop, Mockito.never()).setPlayerName(anyString());
+        assertTrue(originBottom.occupied);
+        assertEquals(40, originBottom.occupationTime);
+        assertTrue(originBottom.syncing);
+        verify(originBottom).setPlayerNBT(any(NBTTagCompound.class));
+        verify(originTop, Mockito.never()).setPlayerNBT(any(NBTTagCompound.class));
+        verify(originWorld).markBlockForUpdate(1, 2, 3);
+        verify(originWorld).markBlockForUpdate(1, 3, 3);
+        assertEquals(-1, originBottom.canSavePlayer);
+        assertEquals(0, originTop.canSavePlayer);
+        assertSame(originBottom, target.resyncOrigin);
+        assertEquals(120, target.resyncPlayer);
+        assertEquals(1, sentToPlayer.size());
+        assertEquals(2, ((PacketZoomCamera) sentToPlayer.get(0)).zoomFace);
+        assertSame(target, ShellHandler.syncInProgress.get(PLAYER_NAME));
+    }
+
+    @Test
+    public void topHalfTargetIsResolvedToItsPair() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical targetBottom = mockTargetShell(PLAYER_NAME);
+        TileEntityDualVertical targetTop = mock(TileEntityDualVertical.class);
+        when(targetTop.getPlayerName()).thenReturn(PLAYER_NAME);
+        targetTop.xCoord = 4;
+        targetTop.yCoord = 6;
+        targetTop.zCoord = 6;
+        targetTop.top = true;
+        targetTop.pair = targetBottom;
+        wireTiles(origin, targetTop);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true), Mockito.times(0));
+        assertEquals(120, targetBottom.resyncPlayer);
+        assertEquals(0, targetTop.resyncPlayer);
+        assertSame(origin, targetBottom.resyncOrigin);
+        assertNull(targetTop.resyncOrigin);
+        assertSame(targetBottom, ShellHandler.syncInProgress.get(PLAYER_NAME));
+        assertEquals(1, sentToPlayer.size());
+        assertEquals(1, sentToAll.size());
+    }
+
+    @Test
+    public void topHalfWithoutAPairIsRejected() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage originTop = mock(TileEntityShellStorage.class);
+        when(originTop.getPlayerName()).thenReturn(PLAYER_NAME);
+        originTop.xCoord = 1;
+        originTop.yCoord = 3;
+        originTop.zCoord = 3;
+        originTop.top = true;
+        originTop.pair = null;
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(originTop, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verifyShellRefresh(player);
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertEquals(0, target.resyncPlayer);
+        assertEquals(0, originTop.canSavePlayer);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void selfSyncIsRejected() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(0);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        when(originWorld.getTileEntity(1, 2, 3)).thenReturn(origin);
+        when(originWorld.getTileEntity(4, 5, 6)).thenReturn(origin);
+
+        sameDimensionRequest().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verifyShellRefresh(player);
+        verify(player, Mockito.never()).writeToNBT(any(NBTTagCompound.class));
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertEquals(0, origin.resyncPlayer);
+        assertEquals(0, origin.canSavePlayer);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void crossDimensionalIsRejectedWhenTheConfigForbidsIt() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(0);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verifyShellRefresh(player);
+        verify(player, Mockito.never()).writeToNBT(any(NBTTagCompound.class));
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertEquals(0, target.resyncPlayer);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void crossDimensionalIntoTheEndIsRejectedWhenTheConfigIsAllowButNotTheEnd() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(1);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verifyShellRefresh(player);
+        verify(player, Mockito.never()).writeToNBT(any(NBTTagCompound.class));
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertEquals(0, target.resyncPlayer);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void aBlacklistedOriginDimensionIsRejected() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        when(config.getString("dimensionBlacklist")).thenReturn("0");
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verifyShellRefresh(player);
+        verify(player, Mockito.never()).writeToNBT(any(NBTTagCompound.class));
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertEquals(0, target.resyncPlayer);
+        assertFalse(origin.occupied);
+        assertFalse(origin.syncing);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void aBlacklistedTargetDimensionIsRejected() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        when(config.getString("dimensionBlacklist")).thenReturn("1");
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        verifyShellRefresh(player);
+        verify(player, Mockito.never()).writeToNBT(any(NBTTagCompound.class));
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertEquals(0, target.resyncPlayer);
+        assertFalse(origin.occupied);
+        assertFalse(origin.syncing);
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+    }
+
+    @Test
+    public void crossDimensionalIntoTheEndIsAcceptedWhenTheConfigAllowsTheEnd() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true), Mockito.times(0));
+        assertEquals(1, sentToPlayer.size());
+        assertEquals(1, sentToAll.size());
+        assertEquals(120, target.resyncPlayer);
+        assertSame(target, ShellHandler.syncInProgress.get(PLAYER_NAME));
+    }
+
+    @Test
+    public void sameDimensionSyncDoesNotRequireCrossDimensionPermission() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(0);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        when(originWorld.getTileEntity(1, 2, 3)).thenReturn(origin);
+        when(originWorld.getTileEntity(4, 5, 6)).thenReturn(target);
+
+        sameDimensionRequest().execute(Side.SERVER, player);
+        ServerTaskQueue.drain();
+
+        shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true), Mockito.times(0));
+        assertEquals(1, sentToPlayer.size());
+        assertEquals(1, sentToAll.size());
+        assertEquals(120, target.resyncPlayer);
+        assertSame(target, ShellHandler.syncInProgress.get(PLAYER_NAME));
+    }
+
+    @Test
+    public void serverBoundRequestIsQueuedAndRunsOnDrain() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.SERVER, player);
+
+        // Nothing has happened yet: the world writes are waiting for the server tick.
+        assertEquals(0, target.resyncPlayer);
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+
+        ServerTaskQueue.drain();
+
+        assertEquals(120, target.resyncPlayer);
         assertEquals(1, sentToPlayer.size());
         assertEquals(1, sentToAll.size());
         assertSame(target, ShellHandler.syncInProgress.get(PLAYER_NAME));
-        assertEquals(1, ((PacketZoomCamera) sentToPlayer.get(0)).zoomFace);
+    }
+
+    @Test
+    public void clientSideExecutionIsInert() {
+        EntityPlayerMP player = mockPlayer();
+        allowCrossDimensional(2);
+        TileEntityShellStorage origin = mockOriginShell(PLAYER_NAME);
+        TileEntityDualVertical target = mockTargetShell(PLAYER_NAME);
+        wireTiles(origin, target);
+
+        request().execute(Side.CLIENT, player);
+        // Draining proves nothing was queued: a queued task would apply the transfer here.
+        ServerTaskQueue.drain();
+
+        assertEquals(0, target.resyncPlayer);
+        assertEquals(0, origin.canSavePlayer);
+        assertTrue(sentToPlayer.isEmpty());
+        assertTrue(sentToAll.isEmpty());
+        assertTrue(ShellHandler.syncInProgress.isEmpty());
+        shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true), Mockito.times(0));
     }
 
     private PacketSyncRequest request() {
-        return new PacketSyncRequest(1, 2, 3, 0, 4, 5, 6, 1);
+        return request(false);
+    }
+
+    private PacketSyncRequest request(boolean confirmed) {
+        return new PacketSyncRequest(1, 2, 3, 0, 4, 5, 6, 1, confirmed);
+    }
+
+    private PacketSyncRequest sameDimensionRequest() {
+        return new PacketSyncRequest(1, 2, 3, 0, 4, 5, 6, 0);
+    }
+
+    private void allowCrossDimensional(int allow) {
+        when(config.getSessionInt("allowCrossDimensional")).thenReturn(allow);
     }
 
     private EntityPlayerMP mockPlayer() {
         EntityPlayerMP player = mock(EntityPlayerMP.class);
         when(player.getCommandSenderName()).thenReturn(PLAYER_NAME);
+        player.dimension = 0;
         ItemInWorldManager itemInWorldManager = mock(ItemInWorldManager.class);
         when(itemInWorldManager.getGameType()).thenReturn(GameType.SURVIVAL);
         setField(player, "theItemInWorldManager", itemInWorldManager);
@@ -388,6 +1009,13 @@ public class PacketSyncRequestTest extends PacketTestSupport {
 
     private void verifyShellRefresh(EntityPlayerMP player) {
         shellHandler.verify(() -> ShellHandler.updatePlayerOfShells(player, null, true));
+    }
+
+    private static String singleChatMessage(EntityPlayerMP player) {
+        ArgumentCaptor<ChatComponentTranslation> message = ArgumentCaptor.forClass(ChatComponentTranslation.class);
+        verify(player).addChatMessage(message.capture());
+        return message.getValue()
+            .getKey();
     }
 
     /**

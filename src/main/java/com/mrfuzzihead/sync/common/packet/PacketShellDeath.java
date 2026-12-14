@@ -29,16 +29,15 @@ public class PacketShellDeath extends AbstractPacket {
     }
 
     public void writeTo(ByteBuf buffer, Side side) {
-        buffer.writeInt(this.xCoord);
-        buffer.writeInt(this.yCoord);
-        buffer.writeInt(this.zCoord);
+        PacketBuf.writePos(buffer, this.xCoord, this.yCoord, this.zCoord);
         buffer.writeInt(this.face);
     }
 
     public void readFrom(ByteBuf buffer, Side side) {
-        this.xCoord = buffer.readInt();
-        this.yCoord = buffer.readInt();
-        this.zCoord = buffer.readInt();
+        PacketBuf.Pos pos = PacketBuf.readPos(buffer);
+        this.xCoord = pos.x;
+        this.yCoord = pos.y;
+        this.zCoord = pos.z;
         this.face = buffer.readInt();
     }
 
@@ -54,8 +53,8 @@ public class PacketShellDeath extends AbstractPacket {
             if (te instanceof TileEntityDualVertical) {
                 EntityShellDestruction sd = new EntityShellDestruction(
                     mc.theWorld,
-                    (this.face - 2) * 90.0F,
-                    (this.face - 2) * 90.0F,
+                    TileEntityDualVertical.facingYaw(this.face),
+                    TileEntityDualVertical.facingYaw(this.face),
                     0.0F,
                     0.0F,
                     0.0F,

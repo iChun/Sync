@@ -13,7 +13,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import com.mrfuzzihead.sync.common.Sync;
+import com.mrfuzzihead.sync.Sync;
 import com.mrfuzzihead.sync.common.creativetab.CreativeTabSync;
 
 /**
@@ -27,12 +27,12 @@ public class CreativeTabSyncTest {
     @Before
     public void setUp() {
         placeholder = mock(Item.class);
-        Sync.itemPlaceholder = placeholder;
+        Sync.itemSyncCore = placeholder;
     }
 
     @After
     public void tearDown() {
-        Sync.itemPlaceholder = null;
+        Sync.itemSyncCore = null;
     }
 
     @Test

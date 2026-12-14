@@ -2,7 +2,6 @@ package com.mrfuzzihead.sync.core;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,7 +12,6 @@ import static org.mockito.Mockito.when;
 import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.LinkedHashSet;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
@@ -27,6 +25,7 @@ import net.minecraftforge.common.ForgeChunkManager;
 import net.minecraftforge.common.ForgeChunkManager.Ticket;
 import net.minecraftforge.common.ForgeChunkManager.Type;
 
+import org.apache.logging.log4j.Logger;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -34,7 +33,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import com.google.common.collect.ImmutableSet;
-import com.mrfuzzihead.sync.common.Sync;
+import com.mrfuzzihead.sync.Sync;
 import com.mrfuzzihead.sync.common.core.ChunkLoadHandler;
 import com.mrfuzzihead.sync.common.shell.ShellHandler;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityDualVertical;
@@ -63,9 +62,16 @@ public class ChunkLoadHandlerTest {
     private World world;
     private WorldProvider provider;
 
+    private Logger originalLogger;
+    private Logger logger;
+
     @Before
     public void setUp() throws Exception {
         ChunkLoadHandler.shellTickets.clear();
+
+        originalLogger = Sync.logger;
+        logger = mock(Logger.class);
+        Sync.logger = logger;
 
         seedLoaderInstance();
 
@@ -95,6 +101,7 @@ public class ChunkLoadHandlerTest {
     public void tearDown() {
         ChunkLoadHandler.shellTickets.clear();
         Sync.config = null;
+        Sync.logger = originalLogger;
 
         shellHandler.close();
         fml.close();
@@ -168,35 +175,46 @@ public class ChunkLoadHandlerTest {
     }
 
     @Test
-    public void addShellRemembersANullTicketWhenNoneCanBeRequested() throws Exception {
-        TileEntityDualVertical dv = dualVertical(world, 8, 64, 8, "Alice");
-        chunkManager.when(() -> ForgeChunkManager.requestTicket(Sync.instance, world, Type.NORMAL))
-            .thenReturn(null);
-
-        ChunkLoadHandler.addShellAsChunkloader(dv);
-
-        chunkManager
-            .verify(() -> ForgeChunkManager.forceChunk(any(Ticket.class), any(ChunkCoordIntPair.class)), never());
-        assertTrue(ChunkLoadHandler.shellTickets.containsKey(dv));
-        assertNull(ChunkLoadHandler.shellTickets.get(dv));
-    }
-
-    @Test
-    public void addShellClearsForcedChunksWhenChunkLoadingIsDisabled() throws Exception {
+    public void shellsAreNotRegisteredWhenChunkLoadingIsDisabled() {
         when(config.getInt("allowChunkLoading")).thenReturn(0);
 
         TileEntityDualVertical dv = dualVertical(world, 16, 64, 16, "Alice");
-        Ticket ticket = ticket(world, new NBTTagCompound(), Collections.<ChunkCoordIntPair>emptySet());
-        LinkedHashSet<ChunkCoordIntPair> requested = new LinkedHashSet<>();
-        requested.add(new ChunkCoordIntPair(1, 1));
-        setField(Ticket.class, ticket, "requestedChunks", requested);
-        chunkManager.when(() -> ForgeChunkManager.requestTicket(Sync.instance, world, Type.NORMAL))
-            .thenReturn(ticket);
 
         ChunkLoadHandler.addShellAsChunkloader(dv);
 
-        assertTrue("chunk loading is disabled, so the forced chunk set must be emptied", requested.isEmpty());
+        chunkManager.verify(() -> ForgeChunkManager.requestTicket(any(), any(World.class), any(Type.class)), never());
+        chunkManager
+            .verify(() -> ForgeChunkManager.forceChunk(any(Ticket.class), any(ChunkCoordIntPair.class)), never());
+        assertTrue(ChunkLoadHandler.shellTickets.isEmpty());
+        assertFalse(ChunkLoadHandler.isAlreadyChunkLoaded(dv));
+    }
+
+    @Test
+    public void aNullTicketIsNotCachedAndIsRetried() throws Exception {
+        TileEntityDualVertical dv = dualVertical(world, 8, 64, 8, "Alice");
+        Ticket ticket = ticket(world, new NBTTagCompound(), Collections.<ChunkCoordIntPair>emptySet());
+        chunkManager.when(() -> ForgeChunkManager.requestTicket(Sync.instance, world, Type.NORMAL))
+            .thenReturn(null, ticket);
+
+        ChunkLoadHandler.addShellAsChunkloader(dv);
+
+        assertTrue("a failed request must not be cached", ChunkLoadHandler.shellTickets.isEmpty());
+        assertFalse(ChunkLoadHandler.isAlreadyChunkLoaded(dv));
+
+        ChunkLoadHandler.addShellAsChunkloader(dv);
+
         assertSame(ticket, ChunkLoadHandler.shellTickets.get(dv));
+        assertTrue(ChunkLoadHandler.isAlreadyChunkLoaded(dv));
+        chunkManager.verify(() -> ForgeChunkManager.forceChunk(ticket, new ChunkCoordIntPair(8 >> 4, 8 >> 4)));
+    }
+
+    @Test
+    public void aCachedTicketStillReportsLoaded() throws Exception {
+        TileEntityDualVertical dv = dualVertical(world, 40, 64, -7, "Alice");
+        ChunkLoadHandler.shellTickets
+            .put(dv, ticket(world, new NBTTagCompound(), Collections.<ChunkCoordIntPair>emptySet()));
+
+        assertTrue(ChunkLoadHandler.isAlreadyChunkLoaded(dv));
     }
 
     // ------------------------------------------------------------------ removeShellAsChunkloader
@@ -355,6 +373,37 @@ public class ChunkLoadHandlerTest {
         Ticket ownerTicket = ticket(world, new NBTTagCompound(), Collections.<ChunkCoordIntPair>emptySet());
         when(ownerTicket.getChunkList()).thenReturn(null);
         ChunkLoadHandler.shellTickets.put(owner, ownerTicket);
+
+        assertFalse(ChunkLoadHandler.isAlreadyChunkLoaded(new ChunkCoordIntPair(2, 2), 0));
+    }
+
+    @Test
+    public void tileEntityWithoutAWorldOrProviderIsNotLoaded() {
+        assertFalse(ChunkLoadHandler.isAlreadyChunkLoaded((TileEntityDualVertical) null));
+
+        TileEntityDualVertical noWorld = mock(TileEntityDualVertical.class);
+        when(noWorld.getWorldObj()).thenReturn(null);
+        assertFalse(ChunkLoadHandler.isAlreadyChunkLoaded(noWorld));
+
+        TileEntityDualVertical noProvider = mock(TileEntityDualVertical.class);
+        World providerless = mock(World.class);
+        when(noProvider.getWorldObj()).thenReturn(providerless);
+        assertFalse(ChunkLoadHandler.isAlreadyChunkLoaded(noProvider));
+    }
+
+    @Test
+    public void nullTicketValuesAreIgnored() {
+        TileEntityDualVertical owner = dualVertical(world, 0, 64, 0, "Bob");
+        ChunkLoadHandler.shellTickets.put(owner, null);
+
+        assertFalse(ChunkLoadHandler.isAlreadyChunkLoaded(new ChunkCoordIntPair(2, 2), 0));
+    }
+
+    @Test
+    public void anotherChunkInTheSameDimensionDoesNotCoverTheQuery() throws Exception {
+        TileEntityDualVertical owner = dualVertical(world, 0, 64, 0, "Bob");
+        Ticket ticket = ticket(world, new NBTTagCompound(), ImmutableSet.of(new ChunkCoordIntPair(1, 1)));
+        ChunkLoadHandler.shellTickets.put(owner, ticket);
 
         assertFalse(ChunkLoadHandler.isAlreadyChunkLoaded(new ChunkCoordIntPair(2, 2), 0));
     }

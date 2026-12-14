@@ -16,13 +16,32 @@ public class ModelPixel extends ModelBase {
     public ModelRenderer[] modelLimb = new ModelRenderer[192];
     public ModelRenderer[] modelLimbMirrored = new ModelRenderer[192];
 
+    // Per-pixel shatter factors are fixed for the lifetime of this model instance so rendering does not call Random
+    // for every pixel on every frame. The factors are rebuilt lazily if the public rand field is replaced with a
+    // different Random instance, which keeps a seeded Random reproducible. Frame-to-frame motion still comes from
+    // prog/shatterProg and the limb rotations; only the random offsets no longer change between frames.
+    private float[] shatterJitterX;
+    private float[] shatterBobY;
+    private float[] shatterOffsetJitterX;
+    private float[] shatterOffsetJitterZ;
+    private float[] shatterVisibility;
+    private Random shatterSourceRand;
+
     public ModelPixel() {
-        int sizeX = 8;
-        int sizeY = 8;
-        int sizeZ = 8;
         this.textureWidth = 48;
         this.textureHeight = 24;
+        this.buildPixels(8, 8, 8, this.modelHead, false);
+        this.buildPixels(8, 12, 4, this.modelBody, false);
+        this.buildPixels(4, 12, 4, this.modelLimb, false);
+        this.buildPixels(4, 12, 4, this.modelLimbMirrored, true);
+    }
 
+    /**
+     * Fills {@code out} with one cube per voxel on the surface of a {@code sizeX * sizeY * sizeZ} box. The texture
+     * coordinate logic is shared by every pixel cloud; only the dimensions, the target array and the mirror flag
+     * differ.
+     */
+    private void buildPixels(int sizeX, int sizeY, int sizeZ, ModelRenderer[] out, boolean mirror) {
         for (int i = 0; i < sizeX; i++) {
             for (int j = 0; j < sizeY; j++) {
                 for (int k = 0; k < sizeZ; k++) {
@@ -33,95 +52,12 @@ public class ModelPixel extends ModelBase {
                                 : (k == sizeZ - 1 ? sizeX + sizeZ + i - 1
                                     : (k > 0 && i < sizeX / 2 ? sizeX + sizeZ + sizeX + sizeZ - 3 - k
                                         : sizeX - 1 + k)));
-                        if (j == sizeY - 1 && i != 0 && i != sizeX - 1 && k != 0 && k != sizeZ - 1) {
-                            int var31 = sizeZ - k;
-                        } else {
-                            int var10000 = sizeZ + sizeY - j - 2;
-                        }
-
                         ModelRenderer pixel = new ModelRenderer(this, x, sizeZ + sizeY - j - 2);
-                        this.modelHead[i + j * sizeX + k * sizeY * sizeX] = pixel;
-                        pixel.addBox(-0.5F, -0.5F, -0.5F, 1, 1, 1);
-                    }
-                }
-            }
-        }
-
-        int var10 = 8;
-        int var12 = 12;
-        int var14 = 4;
-
-        for (int i = 0; i < var10; i++) {
-            for (int j = 0; j < var12; j++) {
-                for (int kx = 0; kx < var14; kx++) {
-                    if (i == 0 || i == var10 - 1 || j == 0 || j == var12 - 1 || kx == 0 || kx == var14 - 1) {
-                        int x = j == var12 - 1 && i != 0 && i != var10 - 1 && kx != 0 && kx != var14 - 1
-                            ? var10 + var14 + i
-                            : (kx == 0 ? var10 + var14 + var10 + var14 + i - 3
-                                : (kx == var14 - 1 ? var10 + var14 + i - 1
-                                    : (kx > 0 && i < var10 / 2 ? var10 + var14 + var10 + var14 - 3 - kx
-                                        : var10 - 1 + kx)));
-                        if (j == var12 - 1 && i != 0 && i != var10 - 1 && kx != 0 && kx != var14 - 1) {
-                            int var33 = var14 - kx;
-                        } else {
-                            int var32 = var14 + var12 - j - 2;
+                        if (mirror) {
+                            pixel.mirror = true;
                         }
 
-                        ModelRenderer pixel = new ModelRenderer(this, x, var14 + var12 - j - 2);
-                        this.modelBody[i + j * var10 + kx * var12 * var10] = pixel;
-                        pixel.addBox(-0.5F, -0.5F, -0.5F, 1, 1, 1);
-                    }
-                }
-            }
-        }
-
-        var10 = 4;
-        var12 = 12;
-        var14 = 4;
-
-        for (int i = 0; i < var10; i++) {
-            for (int j = 0; j < var12; j++) {
-                for (int kxx = 0; kxx < var14; kxx++) {
-                    if (i == 0 || i == var10 - 1 || j == 0 || j == var12 - 1 || kxx == 0 || kxx == var14 - 1) {
-                        int x = j == var12 - 1 && i != 0 && i != var10 - 1 && kxx != 0 && kxx != var14 - 1
-                            ? var10 + var14 + i
-                            : (kxx == 0 ? var10 + var14 + var10 + var14 + i - 3
-                                : (kxx == var14 - 1 ? var10 + var14 + i - 1
-                                    : (kxx > 0 && i < var10 / 2 ? var10 + var14 + var10 + var14 - 3 - kxx
-                                        : var10 - 1 + kxx)));
-                        if (j == var12 - 1 && i != 0 && i != var10 - 1 && kxx != 0 && kxx != var14 - 1) {
-                            int var35 = var14 - kxx;
-                        } else {
-                            int var34 = var14 + var12 - j - 2;
-                        }
-
-                        ModelRenderer pixel = new ModelRenderer(this, x, var14 + var12 - j - 2);
-                        this.modelLimb[i + j * var10 + kxx * var12 * var10] = pixel;
-                        pixel.addBox(-0.5F, -0.5F, -0.5F, 1, 1, 1);
-                    }
-                }
-            }
-        }
-
-        for (int i = 0; i < var10; i++) {
-            for (int j = 0; j < var12; j++) {
-                for (int kxxx = 0; kxxx < var14; kxxx++) {
-                    if (i == 0 || i == var10 - 1 || j == 0 || j == var12 - 1 || kxxx == 0 || kxxx == var14 - 1) {
-                        int x = j == var12 - 1 && i != 0 && i != var10 - 1 && kxxx != 0 && kxxx != var14 - 1
-                            ? var10 + var14 + i
-                            : (kxxx == 0 ? var10 + var14 + var10 + var14 + i - 3
-                                : (kxxx == var14 - 1 ? var10 + var14 + i - 1
-                                    : (kxxx > 0 && i < var10 / 2 ? var10 + var14 + var10 + var14 - 3 - kxxx
-                                        : var10 - 1 + kxxx)));
-                        if (j == var12 - 1 && i != 0 && i != var10 - 1 && kxxx != 0 && kxxx != var14 - 1) {
-                            int var37 = var14 - kxxx;
-                        } else {
-                            int var36 = var14 + var12 - j - 2;
-                        }
-
-                        ModelRenderer pixel = new ModelRenderer(this, x, var14 + var12 - j - 2);
-                        pixel.mirror = true;
-                        this.modelLimbMirrored[i + j * var10 + kxxx * var12 * var10] = pixel;
+                        out[i + j * sizeX + k * sizeY * sizeX] = pixel;
                         pixel.addBox(-0.5F, -0.5F, -0.5F, 1, 1, 1);
                     }
                 }
@@ -166,8 +102,33 @@ public class ModelPixel extends ModelBase {
         GL11.glPopMatrix();
     }
 
+    private void ensureShatterFactors() {
+        int slots = Math.max(
+            Math.max(this.modelHead.length, this.modelBody.length),
+            Math.max(this.modelLimb.length, this.modelLimbMirrored.length));
+        if (this.shatterSourceRand == this.rand && this.shatterJitterX != null && this.shatterJitterX.length == slots) {
+            return;
+        }
+        if (this.shatterJitterX == null || this.shatterJitterX.length != slots) {
+            this.shatterJitterX = new float[slots];
+            this.shatterBobY = new float[slots];
+            this.shatterOffsetJitterX = new float[slots];
+            this.shatterOffsetJitterZ = new float[slots];
+            this.shatterVisibility = new float[slots];
+        }
+        for (int i = 0; i < slots; i++) {
+            this.shatterJitterX[i] = this.rand.nextFloat();
+            this.shatterBobY[i] = this.rand.nextFloat();
+            this.shatterOffsetJitterX[i] = this.rand.nextFloat();
+            this.shatterOffsetJitterZ[i] = this.rand.nextFloat();
+            this.shatterVisibility[i] = this.rand.nextFloat();
+        }
+        this.shatterSourceRand = this.rand;
+    }
+
     public void renderLimb(int progInt, int limb, float renderYaw, float rotationYaw, float rotationPitch,
         float limbSwing, float limbSwingAmount, float f5, float renderTick) {
+        this.ensureShatterFactors();
         GL11.glPushMatrix();
         float prog = MathHelper.clamp_float((progInt + renderTick) / 100.0F, 0.0F, 1.0F);
         float shatterProg = MathHelper.clamp_float(
@@ -219,32 +180,31 @@ public class ModelPixel extends ModelBase {
                             list = this.modelHead;
                         }
 
-                        ModelRenderer pixel = list[sizeX / 2 + i
-                            + (sizeY + j) * sizeX
-                            + (sizeZ / 2 + k) * sizeX * sizeY];
+                        int pixelIndex = sizeX / 2 + i + (sizeY + j) * sizeX + (sizeZ / 2 + k) * sizeX * sizeY;
+                        ModelRenderer pixel = list[pixelIndex];
                         pixel.rotationPointX = 0.0F;
                         pixel.rotationPointY = 0.0F;
                         pixel.rotationPointZ = 0.0F;
                         if (limb == 0) {
                             GL11.glTranslatef(
-                                0.125F + (this.rand.nextFloat() - 0.5F) * spread * properShatterProg,
+                                0.125F + (this.shatterJitterX[pixelIndex] - 0.5F) * spread * properShatterProg,
                                 0.0F,
                                 0.0F);
                         } else if (limb == 1) {
                             GL11.glTranslatef(
-                                -0.125F + (this.rand.nextFloat() - 0.5F) * spread * properShatterProg,
+                                -0.125F + (this.shatterJitterX[pixelIndex] - 0.5F) * spread * properShatterProg,
                                 0.0F,
                                 0.0F);
                         } else if (limb == 2) {
                             GL11.glTranslatef(
-                                0.25F + (this.rand.nextFloat() - 0.5F) * spread * properShatterProg,
+                                0.25F + (this.shatterJitterX[pixelIndex] - 0.5F) * spread * properShatterProg,
                                 -0.625F * shatterProg,
                                 0.0F);
                             pixel.rotationPointX = 2.0F;
                             pixel.rotationPointY = -2.0F * shatterProg;
                         } else if (limb == 3) {
                             GL11.glTranslatef(
-                                -0.25F + (this.rand.nextFloat() - 0.5F) * spread * properShatterProg,
+                                -0.25F + (this.shatterJitterX[pixelIndex] - 0.5F) * spread * properShatterProg,
                                 -0.625F * shatterProg,
                                 0.0F);
                             pixel.rotationPointX = -2.0F;
@@ -280,14 +240,17 @@ public class ModelPixel extends ModelBase {
                             }
                         }
 
-                        GL11.glTranslatef(0.0F, 0.6875F * (1.0F - shatterProg) + this.rand.nextFloat() * 0.01F, 0.0F);
+                        GL11.glTranslatef(
+                            0.0F,
+                            0.6875F * (1.0F - shatterProg) + this.shatterBobY[pixelIndex] * 0.01F,
+                            0.0F);
                         GL11.glTranslatef(
                             -(offsetX + (i + 0.5F)) / 16.0F
-                                + (this.rand.nextFloat() - 0.5F) * spread * properShatterProg,
+                                + (this.shatterOffsetJitterX[pixelIndex] - 0.5F) * spread * properShatterProg,
                             -(offsetY + (j + 0.5F)) / 16.0F * shatterProg,
                             -(offsetZ + (k + 0.5F)) / 16.0F
-                                + (this.rand.nextFloat() - 0.5F) * spread * properShatterProg);
-                        if (prog < this.rand.nextFloat()) {
+                                + (this.shatterOffsetJitterZ[pixelIndex] - 0.5F) * spread * properShatterProg);
+                        if (prog < this.shatterVisibility[pixelIndex]) {
                             pixel.render(f5);
                         }
 

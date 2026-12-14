@@ -3,8 +3,10 @@ package com.mrfuzzihead.sync.common.packet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentTranslation;
 
-import com.mrfuzzihead.sync.common.Sync;
+import com.mrfuzzihead.sync.Sync;
+import com.mrfuzzihead.sync.common.tileentity.TileEntityDualVertical;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityShellStorage;
 
 import cpw.mods.fml.relauncher.Side;
@@ -27,15 +29,14 @@ public class PacketPlayerEnterStorage extends AbstractPacket {
     }
 
     public void writeTo(ByteBuf buffer, Side side) {
-        buffer.writeInt(this.x);
-        buffer.writeInt(this.y);
-        buffer.writeInt(this.z);
+        PacketBuf.writePos(buffer, this.x, this.y, this.z);
     }
 
     public void readFrom(ByteBuf buffer, Side side) {
-        this.x = buffer.readInt();
-        this.y = buffer.readInt();
-        this.z = buffer.readInt();
+        PacketBuf.Pos pos = PacketBuf.readPos(buffer);
+        this.x = pos.x;
+        this.y = pos.y;
+        this.z = pos.z;
     }
 
     public void execute(Side side, EntityPlayer player) {
@@ -48,7 +49,16 @@ public class PacketPlayerEnterStorage extends AbstractPacket {
         TileEntity te = mc.theWorld.getTileEntity(this.x, this.y, this.z);
         if (te instanceof TileEntityShellStorage) {
             TileEntityShellStorage ss = (TileEntityShellStorage) te;
-            mc.thePlayer.setLocationAndAngles(ss.xCoord + 0.5, ss.yCoord, ss.zCoord + 0.5, (ss.face - 2) * 90.0F, 0.0F);
+            mc.thePlayer.setLocationAndAngles(
+                ss.xCoord + 0.5,
+                ss.yCoord,
+                ss.zCoord + 0.5,
+                TileEntityDualVertical.facingYaw(ss.face),
+                0.0F);
+            if (Sync.proxy.tickHandlerClient.shells.isEmpty()) {
+                mc.thePlayer.addChatMessage(new ChatComponentTranslation("chat.sync.radial.empty", new Object[0]));
+                return;
+            }
             Sync.proxy.tickHandlerClient.lockedStorage = ss;
             Sync.proxy.tickHandlerClient.lockTime = 5;
             Sync.proxy.tickHandlerClient.radialShow = true;

@@ -1,5 +1,6 @@
 package com.mrfuzzihead.sync.core;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
@@ -9,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -23,7 +25,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
-import com.mrfuzzihead.sync.common.Sync;
+import com.mrfuzzihead.sync.Sync;
+import com.mrfuzzihead.sync.common.block.BlockDualVertical;
 import com.mrfuzzihead.sync.common.core.CommonProxy;
 import com.mrfuzzihead.sync.common.creativetab.CreativeTabSync;
 import com.mrfuzzihead.sync.common.packet.PacketClearShellList;
@@ -32,7 +35,9 @@ import com.mrfuzzihead.sync.common.packet.PacketPlayerDeath;
 import com.mrfuzzihead.sync.common.packet.PacketPlayerEnterStorage;
 import com.mrfuzzihead.sync.common.packet.PacketSession;
 import com.mrfuzzihead.sync.common.packet.PacketShellDeath;
+import com.mrfuzzihead.sync.common.packet.PacketShellList;
 import com.mrfuzzihead.sync.common.packet.PacketShellState;
+import com.mrfuzzihead.sync.common.packet.PacketSyncConfirm;
 import com.mrfuzzihead.sync.common.packet.PacketSyncRequest;
 import com.mrfuzzihead.sync.common.packet.PacketUpdatePlayerOnZoomFinish;
 import com.mrfuzzihead.sync.common.packet.PacketZoomCamera;
@@ -77,7 +82,7 @@ public class CommonProxyTest {
         Sync.creativeTabSync = null;
         Sync.blockDualVertical = null;
         Sync.itemBlockPlacer = null;
-        Sync.itemPlaceholder = null;
+        Sync.itemSyncCore = null;
         Sync.channels = null;
     }
 
@@ -106,13 +111,13 @@ public class CommonProxyTest {
                 .contains("Sync_BlockPlacer"));
         assertTrue(Sync.itemBlockPlacer.getHasSubtypes());
 
-        assertNotNull(Sync.itemPlaceholder);
+        assertNotNull(Sync.itemSyncCore);
         assertTrue(
-            Sync.itemPlaceholder.getUnlocalizedName()
+            Sync.itemSyncCore.getUnlocalizedName()
                 .contains("Sync_SyncCore"));
 
         assertSame(Sync.creativeTabSync, Sync.itemBlockPlacer.getCreativeTab());
-        assertSame(Sync.creativeTabSync, Sync.itemPlaceholder.getCreativeTab());
+        assertSame(Sync.creativeTabSync, Sync.itemSyncCore.getCreativeTab());
     }
 
     @Test
@@ -121,7 +126,7 @@ public class CommonProxyTest {
 
         gameRegistry.verify(() -> GameRegistry.registerBlock(Sync.blockDualVertical, "Sync_ShellConstructor"));
         gameRegistry.verify(() -> GameRegistry.registerItem(Sync.itemBlockPlacer, "Sync_BlockPlacer"));
-        gameRegistry.verify(() -> GameRegistry.registerItem(Sync.itemPlaceholder, "Sync_ItemPlaceholder"));
+        gameRegistry.verify(() -> GameRegistry.registerItem(Sync.itemSyncCore, "Sync_ItemPlaceholder"));
     }
 
     @Test
@@ -151,7 +156,14 @@ public class CommonProxyTest {
             metadata.add(stack.getItemDamage());
         }
 
-        assertEquals(new TreeSet<>(Arrays.asList(0, 1, 2)), metadata);
+        assertEquals("the recipe damages are a save format", new TreeSet<>(Arrays.asList(0, 1, 2)), metadata);
+        assertEquals(
+            new TreeSet<>(
+                Arrays.asList(
+                    BlockDualVertical.META_SHELL_CONSTRUCTOR,
+                    BlockDualVertical.META_SHELL_STORAGE,
+                    BlockDualVertical.META_TREADMILL)),
+            metadata);
     }
 
     @Test
@@ -169,16 +181,16 @@ public class CommonProxyTest {
 
         assertSame(
             "the shell constructor recipe must consume the Sync core",
-            Sync.itemPlaceholder,
+            Sync.itemSyncCore,
             ingredientFor(recipes.get(0), 'C'));
         assertSame(
             "the shell storage recipe must consume the Sync core",
-            Sync.itemPlaceholder,
+            Sync.itemSyncCore,
             ingredientFor(recipes.get(1), 'C'));
     }
 
     @Test
-    public void registersChannelHandlerWithAllTenPackets() {
+    public void registersChannelHandlerWithAllTwelvePackets() {
         initMod();
 
         assertNotNull(Sync.channels);
@@ -190,7 +202,79 @@ public class CommonProxyTest {
                 "Sync",
                 new Class[] { PacketSyncRequest.class, PacketZoomCamera.class, PacketPlayerDeath.class,
                     PacketUpdatePlayerOnZoomFinish.class, PacketPlayerEnterStorage.class, PacketShellDeath.class,
-                    PacketSession.class, PacketClearShellList.class, PacketShellState.class, PacketNBT.class }));
+                    PacketSession.class, PacketClearShellList.class, PacketShellState.class, PacketNBT.class,
+                    PacketShellList.class, PacketSyncConfirm.class }));
+    }
+
+    /**
+     * ARCH-7: the packet discriminator id on the wire is the index of the class in the array passed to
+     * {@code ChannelHandler.getChannelHandlers}. This pins the exact order so that reordering or inserting a packet
+     * fails the build instead of silently renumbering the protocol for existing clients and worlds.
+     */
+    @Test
+    public void packetDiscriminatorOrderIsFrozen() {
+        List<Class<?>[]> captured = new ArrayList<>();
+        channelHandler.when(() -> ChannelHandler.getChannelHandlers(any(String.class), any(Class[].class)))
+            .thenAnswer(invocation -> {
+                // A varargs parameter arrives as separate arguments; the raw array is what encodes the ids.
+                captured.add((Class<?>[]) invocation.getRawArguments()[1]);
+                return channels;
+            });
+
+        initMod();
+
+        assertEquals(1, captured.size());
+        assertArrayEquals(
+            "packet ids are array positions; append new packets, never insert or reorder",
+            new Class[] { PacketSyncRequest.class, PacketZoomCamera.class, PacketPlayerDeath.class,
+                PacketUpdatePlayerOnZoomFinish.class, PacketPlayerEnterStorage.class, PacketShellDeath.class,
+                PacketSession.class, PacketClearShellList.class, PacketShellState.class, PacketNBT.class,
+                PacketShellList.class, PacketSyncConfirm.class },
+            captured.get(0));
+    }
+
+    @Test
+    public void networkChannelNameIsFrozen() {
+        List<String> names = new ArrayList<>();
+        channelHandler.when(() -> ChannelHandler.getChannelHandlers(any(String.class), any(Class[].class)))
+            .thenAnswer(invocation -> {
+                names.add(invocation.getArgument(0));
+                return channels;
+            });
+
+        initMod();
+
+        assertEquals(1, names.size());
+        assertEquals("Sync", names.get(0));
+        assertEquals("Sync", CommonProxy.NETWORK_CHANNEL);
+    }
+
+    /**
+     * ARCH-8: renaming any of these values orphans existing worlds and breaks Forge's registry lookups.
+     */
+    @Test
+    public void registryNamesAreFrozen() {
+        assertEquals("Sync_ShellConstructor", CommonProxy.BLOCK_NAME);
+        assertEquals("Sync_BlockPlacer", CommonProxy.ITEM_BLOCK_PLACER);
+        assertEquals("Sync_ItemPlaceholder", CommonProxy.ITEM_PLACEHOLDER);
+        assertEquals("Sync_TEShellConstructor", CommonProxy.TE_SHELL_CONSTRUCTOR);
+        assertEquals("Sync_TEShellStorage", CommonProxy.TE_SHELL_STORAGE);
+        assertEquals("Sync_TETreadmill", CommonProxy.TE_TREADMILL);
+        assertEquals("Sync", CommonProxy.NETWORK_CHANNEL);
+    }
+
+    @Test
+    public void registrationUsesTheConstants() {
+        initMod();
+
+        gameRegistry.verify(() -> GameRegistry.registerBlock(Sync.blockDualVertical, CommonProxy.BLOCK_NAME));
+        gameRegistry.verify(() -> GameRegistry.registerItem(Sync.itemBlockPlacer, CommonProxy.ITEM_BLOCK_PLACER));
+        gameRegistry.verify(() -> GameRegistry.registerItem(Sync.itemSyncCore, CommonProxy.ITEM_PLACEHOLDER));
+        gameRegistry.verify(
+            () -> GameRegistry.registerTileEntity(TileEntityShellConstructor.class, CommonProxy.TE_SHELL_CONSTRUCTOR));
+        gameRegistry
+            .verify(() -> GameRegistry.registerTileEntity(TileEntityShellStorage.class, CommonProxy.TE_SHELL_STORAGE));
+        gameRegistry.verify(() -> GameRegistry.registerTileEntity(TileEntityTreadmill.class, CommonProxy.TE_TREADMILL));
     }
 
     @Test

@@ -2,7 +2,7 @@ package com.mrfuzzihead.sync.common.packet;
 
 import net.minecraft.entity.player.EntityPlayer;
 
-import com.mrfuzzihead.sync.common.Sync;
+import com.mrfuzzihead.sync.Sync;
 
 import cpw.mods.fml.relauncher.Side;
 import ichun.common.core.network.AbstractPacket;

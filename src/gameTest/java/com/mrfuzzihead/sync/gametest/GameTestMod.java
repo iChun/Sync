@@ -18,9 +18,10 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
  * </pre>
  *
  * <p>
- * The assertions run on the server thread at {@link FMLServerStartedEvent}: the overworld exists there, every mod
- * has finished initialization (including Sync's own {@code serverStarted}, which populates the session config), and
- * block mutations are legal without a tick-loop hand-off. No assertion needs a tick, so there is no tick handler.
+ * The synchronous assertions run on the server thread at {@link FMLServerStartedEvent}: the overworld exists there,
+ * every mod has finished initialization (including Sync's own {@code serverStarted}, which populates the session
+ * config), and block mutations are legal. The time-dependent scenarios then run through {@link ScenarioRunner}, which
+ * advances on server ticks and reports the same counters; the JVM exits only after the scenarios finish.
  * </p>
  */
 @Mod(
@@ -44,16 +45,32 @@ public class GameTestMod {
         ran = true;
 
         int failures;
-        int checks;
         try {
             failures = ServerGameTests.runAll();
-            checks = ServerGameTests.checkCount();
         } catch (Throwable t) {
             t.printStackTrace();
             System.out.println(FAIL_MARKER + ": " + t);
             exit(1);
             return;
         }
+
+        if (failures > 0) {
+            reportAndExit();
+            return;
+        }
+
+        // The tick-driven scenarios report through the same counters and call finish() when the run is over.
+        new ScenarioRunner().start();
+    }
+
+    /** Called by {@link ScenarioRunner} after the last scenario, or directly when the baseline already failed. */
+    static void finish() {
+        reportAndExit();
+    }
+
+    private static void reportAndExit() {
+        int failures = ServerGameTests.failureCount();
+        int checks = ServerGameTests.checkCount();
 
         System.out.println("[SYNC-GAMETEST] " + (checks - failures) + "/" + checks + " checks passed");
         if (failures > 0) {

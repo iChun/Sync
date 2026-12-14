@@ -27,7 +27,7 @@ public class TileRendererTreadmill extends TileEntitySpecialRenderer {
             Minecraft.getMinecraft().renderEngine.bindTexture(txTreadmill);
             this.modelTreadmill.render(0.0625F);
             if (tm.latchedEnt != null) {
-                tm.latchedEnt.prevRenderYawOffset = tm.latchedEnt.renderYawOffset = (tm.face - 2) * 90.0F;
+                tm.latchedEnt.prevRenderYawOffset = tm.latchedEnt.renderYawOffset = tm.getFacingYaw();
                 tm.latchedEnt.limbSwingAmount = 1.5F
                     + 3.5F * MathHelper.clamp_float(tm.timeRunning / 12000.0F, 0.0F, 1.0F);
             }

@@ -6,18 +6,23 @@ import net.minecraft.block.Block;
 import net.minecraft.entity.passive.EntityPig;
 import net.minecraft.entity.passive.EntityWolf;
 import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.CraftingManager;
 import net.minecraft.item.crafting.IRecipe;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.FakePlayer;
 
-import com.mrfuzzihead.sync.common.Sync;
+import com.mrfuzzihead.sync.Sync;
+import com.mrfuzzihead.sync.common.block.BlockDualVertical;
 import com.mrfuzzihead.sync.common.core.CommandSync;
 import com.mrfuzzihead.sync.common.shell.ShellHandler;
+import com.mrfuzzihead.sync.common.shell.ShellRegistryData;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityDualVertical;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityShellConstructor;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityShellStorage;
@@ -25,6 +30,7 @@ import com.mrfuzzihead.sync.common.tileentity.TileEntityTreadmill;
 
 import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.Side;
+import ichun.common.core.EntityHelperBase;
 
 /**
  * The in-game assertions. Each {@code check*} method logs its own failures with the
@@ -46,7 +52,7 @@ public final class ServerGameTests {
     private static final String PASS = "[SYNC-GAMETEST] ok   ";
 
     /** Above the terrain of the spawn chunk, so the test blocks never land inside generated terrain. */
-    private static final int TEST_Y = 200;
+    static final int TEST_Y = 200;
 
     private static int failures;
     private static int checks;
@@ -111,6 +117,20 @@ public final class ServerGameTests {
                 checkShellHandlerRegistration();
             }
         });
+        runSafely("shell registry persistence", new Check() {
+
+            @Override
+            public void run() {
+                checkShellRegistryPersistence();
+            }
+        });
+        runSafely("equip preview", new Check() {
+
+            @Override
+            public void run() {
+                checkEquipPreviewRoundTrip();
+            }
+        });
         runSafely("command registration", new Check() {
 
             @Override
@@ -158,6 +178,10 @@ public final class ServerGameTests {
     /**
      * @return how many assertions {@link #runAll()} executed, for the summary line
      */
+    static int failureCount() {
+        return failures;
+    }
+
     public static int checkCount() {
         return checks;
     }
@@ -172,19 +196,19 @@ public final class ServerGameTests {
         // static field.
         Block shellBlock = GameRegistry.findBlock("sync", "Sync_ShellConstructor");
         Item blockPlacer = GameRegistry.findItem("sync", "Sync_BlockPlacer");
-        Item placeholder = GameRegistry.findItem("sync", "Sync_ItemPlaceholder");
+        Item syncCore = GameRegistry.findItem("sync", "Sync_ItemPlaceholder");
 
         check("block sync:Sync_ShellConstructor resolves", shellBlock != null);
         check("item sync:Sync_BlockPlacer resolves", blockPlacer != null);
-        check("item sync:Sync_ItemPlaceholder resolves", placeholder != null);
+        check("item sync:Sync_ItemPlaceholder resolves", syncCore != null);
 
         check("Sync.blockDualVertical is set", Sync.blockDualVertical != null);
         check("Sync.itemBlockPlacer is set", Sync.itemBlockPlacer != null);
-        check("Sync.itemPlaceholder is set", Sync.itemPlaceholder != null);
+        check("Sync.itemSyncCore is set", Sync.itemSyncCore != null);
 
         check("Sync.blockDualVertical matches the registry", Sync.blockDualVertical == shellBlock);
         check("Sync.itemBlockPlacer matches the registry", Sync.itemBlockPlacer == blockPlacer);
-        check("Sync.itemPlaceholder matches the registry", Sync.itemPlaceholder == placeholder);
+        check("Sync.itemSyncCore matches the registry", Sync.itemSyncCore == syncCore);
     }
 
     /**
@@ -264,35 +288,35 @@ public final class ServerGameTests {
     }
 
     private static void checkHardmodeRecipePath() {
-        if (Sync.itemPlaceholder == null) {
+        if (Sync.itemSyncCore == null) {
             check("hardmode recipe path runs", false);
             return;
         }
-        int placeholdersBefore;
+        int syncCoreRecipesBefore;
         try {
-            placeholdersBefore = countPlaceholderRecipes();
+            syncCoreRecipesBefore = countSyncCoreRecipes();
             Sync.mapHardmodeRecipe();
         } catch (Throwable t) {
             check("hardmode recipe path runs without throwing: " + t, false);
             return;
         }
         check("hardmode recipe path runs", true);
-        // The swap removes every placeholder recipe and adds exactly one, so the count must not grow and the
-        // placeholder must stay obtainable.
-        int placeholdersAfter = countPlaceholderRecipes();
+        // The swap removes every Sync Core recipe and adds exactly one, so the count must not grow and the
+        // ingredient must stay obtainable.
+        int syncCoreRecipesAfter = countSyncCoreRecipes();
         check(
-            "hardmode recipe path leaves exactly one placeholder recipe (had " + placeholdersBefore + ")",
-            placeholdersAfter == 1);
+            "hardmode recipe path leaves exactly one Sync Core recipe (had " + syncCoreRecipesBefore + ")",
+            syncCoreRecipesAfter == 1);
     }
 
     @SuppressWarnings("unchecked")
-    private static int countPlaceholderRecipes() {
+    private static int countSyncCoreRecipes() {
         List<IRecipe> recipes = CraftingManager.getInstance()
             .getRecipeList();
         int count = 0;
         for (IRecipe recipe : recipes) {
             ItemStack output = recipe.getRecipeOutput();
-            if (output != null && output.isItemEqual(new ItemStack(Sync.itemPlaceholder))) {
+            if (output != null && output.isItemEqual(new ItemStack(Sync.itemSyncCore))) {
                 count++;
             }
         }
@@ -339,6 +363,10 @@ public final class ServerGameTests {
         playerNbt.setString("GameTestMarker", "survives");
         storage.setPlayerNBT(playerNbt);
 
+        // A world save can land inside the 60-tick window after a sync starts. The owner and the stored inventory
+        // must still be persisted then, or the backup body is silently destroyed by the save.
+        storage.canSavePlayer = 30;
+
         NBTTagCompound saved = new NBTTagCompound();
         storage.writeToNBT(saved);
 
@@ -356,11 +384,178 @@ public final class ServerGameTests {
             String marker = copy.getPlayerNBT()
                 .getString("GameTestMarker");
             check("playerNBT survives the round trip", "survives".equals(marker));
+            check("owner survives a save taken during the sync window", "GameTestPlayer".equals(copy.getPlayerName()));
+            check("inventory survives a save taken during the sync window", "survives".equals(marker));
         }
+
+        // The description packet is a slim tag: it must not ship the stored inventory unless the storage is syncing,
+        // but it still has to carry everything the client needs to rebuild and render the tile entity.
+        NBTTagCompound description = storage.createDescriptionTag();
+        check("description tag omits the stored inventory", !description.hasKey("playerNBT"));
+        check("description tag keeps the owner", "GameTestPlayer".equals(description.getString("playerName")));
+        check("description tag keeps the block coordinates", description.getInteger("x") == x);
+        TileEntity fromDescription = TileEntity.createAndLoadEntity(description);
+        check(
+            "the client can rebuild the shell from the description tag",
+            fromDescription instanceof TileEntityShellStorage);
+        if (fromDescription instanceof TileEntityShellStorage) {
+            TileEntityShellStorage copy = (TileEntityShellStorage) fromDescription;
+            check("the description rebuild keeps the owner", "GameTestPlayer".equals(copy.getPlayerName()));
+            check(
+                "the description rebuild has no stored inventory",
+                copy.getPlayerNBT()
+                    .hasNoTags());
+        }
+
+        storage.syncing = true;
+        NBTTagCompound syncingDescription = storage.createDescriptionTag();
+        check(
+            "a syncing description carries the inventory for the entering-player animation",
+            syncingDescription.hasKey("playerNBT") && "survives".equals(
+                syncingDescription.getCompoundTag("playerNBT")
+                    .getString("GameTestMarker")));
 
         // Remove the tile entity before the block so breakBlock's shell-drop path cannot run for a fake player.
         world.removeTileEntity(x, TEST_Y, z);
         world.setBlockToAir(x, TEST_Y, z);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Live world: the persistent shell registry
+    // ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * Exercises the save-file registry end to end: the world-load hook installed it, a placed shell is recorded,
+     * the record survives an NBT round trip, and removing the shell forgets it. Chunk persistence itself is covered by
+     * the unit tests and by the chunk save/unload/reload scenario.
+     */
+    private static void checkShellRegistryPersistence() {
+        WorldServer world = overworld();
+        if (world == null) {
+            check("overworld is available for the registry check", false);
+            return;
+        }
+
+        ShellRegistryData data = ShellHandler.getRegistryData();
+        check("the persistent shell registry is installed on world load", data != null);
+        if (data == null) {
+            return;
+        }
+
+        int[] spot = findClearSpot(world);
+        if (spot == null) {
+            check("found a clear spot for the registry check", false);
+            return;
+        }
+
+        int x = spot[0];
+        int z = spot[1];
+        int y = TEST_Y;
+        world.setBlock(x, y - 1, z, Blocks.stone);
+        world.setBlock(x, y, z, Sync.blockDualVertical, BlockDualVertical.META_SHELL_STORAGE, 3);
+        world.setBlock(x, y + 1, z, Sync.blockDualVertical, BlockDualVertical.META_SHELL_STORAGE, 3);
+
+        TileEntity tile = world.getTileEntity(x, y, z);
+        if (!(tile instanceof TileEntityShellStorage)) {
+            check("placed a storage for the registry check", false);
+            world.setBlockToAir(x, y, z);
+            world.setBlockToAir(x, y + 1, z);
+            world.setBlockToAir(x, y - 1, z);
+            return;
+        }
+
+        TileEntityShellStorage storage = (TileEntityShellStorage) tile;
+        storage.setPlayerName("GameTestRegistry");
+        ShellHandler.addShell("GameTestRegistry", storage, false);
+
+        List<ShellRegistryData.Record> records = ShellHandler.storedShells("GameTestRegistry");
+        check("addShell records the shell in the save registry", records.size() == 1);
+        if (records.size() == 1) {
+            check("the record carries the block position", records.get(0).x == x && records.get(0).z == z);
+            check("the record carries the dimension", records.get(0).dimension == 0);
+            check("the record carries the storage type", "storage".equals(records.get(0).type));
+        }
+
+        NBTTagCompound tag = new NBTTagCompound();
+        data.writeToNBT(tag);
+        ShellRegistryData reloaded = new ShellRegistryData();
+        reloaded.readFromNBT(tag);
+        check(
+            "the registry survives an NBT round trip",
+            reloaded.forPlayer("GameTestRegistry")
+                .size() == 1);
+
+        ShellHandler.removeShell("GameTestRegistry", storage);
+        check(
+            "removeShell forgets the record",
+            ShellHandler.storedShells("GameTestRegistry")
+                .isEmpty());
+
+        world.setBlockToAir(x, y, z);
+        world.setBlockToAir(x, y + 1, z);
+        world.setBlockToAir(x, y - 1, z);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Live world: the 5-slot equipment preview shown by the radial menu
+    // ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * Exercises the preview NBT round trip with the real item registry. This cannot be a unit test: {@code Items} is
+     * populated by the game bootstrap from {@code Item.itemRegistry}, and the bootstrap cannot run in a plain JVM.
+     */
+    private static void checkEquipPreviewRoundTrip() {
+        WorldServer world = overworld();
+        if (world == null) {
+            check("overworld is available for the equip preview check", false);
+            return;
+        }
+
+        NBTTagList inventory = new NBTTagList();
+        inventory.appendTag(equipTag(2, new ItemStack(Items.apple)));
+        inventory.appendTag(equipTag(100, new ItemStack(Items.leather_boots)));
+        inventory.appendTag(equipTag(102, new ItemStack(Items.diamond_chestplate, 1, 120)));
+
+        NBTTagCompound playerTag = new NBTTagCompound();
+        playerTag.setInteger("SelectedItemSlot", 2);
+        playerTag.setTag("Inventory", inventory);
+
+        NBTTagList preview = TileEntityDualVertical.generateShowableEquipTags(playerTag);
+        check("equip preview keeps the selected item and both armour pieces", preview.tagCount() == 3);
+        if (preview.tagCount() == 3) {
+            check(
+                "equip preview writes the held item to slot 0",
+                (preview.getCompoundTagAt(0)
+                    .getByte("Slot") & 255) == 0);
+            check(
+                "equip preview writes the boots to slot 1",
+                (preview.getCompoundTagAt(1)
+                    .getByte("Slot") & 255) == 1);
+            check(
+                "equip preview writes the chestplate to slot 3",
+                (preview.getCompoundTagAt(2)
+                    .getByte("Slot") & 255) == 3);
+        }
+
+        NBTTagCompound restore = new NBTTagCompound();
+        restore.setTag("Inventory", preview);
+        FakePlayer fake = new FakePlayer(world, EntityHelperBase.getSimpleGameProfileFromName("SyncGameTest"));
+        TileEntityDualVertical.addShowableEquipToPlayer(fake, restore);
+
+        ItemStack held = fake.getEquipmentInSlot(0);
+        ItemStack boots = fake.getEquipmentInSlot(1);
+        ItemStack chest = fake.getEquipmentInSlot(3);
+        check("equip preview restores the held item", held != null && held.getItem() == Items.apple);
+        check("equip preview restores the boots", boots != null && boots.getItem() == Items.leather_boots);
+        check(
+            "equip preview restores the chestplate and its damage",
+            chest != null && chest.getItem() == Items.diamond_chestplate && chest.getItemDamage() == 120);
+    }
+
+    private static NBTTagCompound equipTag(int slot, ItemStack stack) {
+        NBTTagCompound tag = stack.writeToNBT(new NBTTagCompound());
+        tag.setByte("Slot", (byte) slot);
+        return tag;
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -469,7 +664,7 @@ public final class ServerGameTests {
     // Helpers
     // ---------------------------------------------------------------------------------------------------------
 
-    private static WorldServer overworld() {
+    static WorldServer overworld() {
         MinecraftServer server = MinecraftServer.getServer();
         if (server == null) return null;
         try {
@@ -484,7 +679,7 @@ public final class ServerGameTests {
      *
      * @return {@code {x, z}} or {@code null} if the area is not clear
      */
-    private static int[] findClearSpot(WorldServer world) {
+    static int[] findClearSpot(WorldServer world) {
         for (int x = 0; x <= 12; x += 2) {
             for (int z = 0; z <= 12; z += 2) {
                 Block block = world.getBlock(x, TEST_Y, z);
@@ -496,7 +691,7 @@ public final class ServerGameTests {
         return null;
     }
 
-    private static void check(String description, boolean condition) {
+    static void check(String description, boolean condition) {
         checks++;
         if (condition) {
             System.out.println(PASS + description);

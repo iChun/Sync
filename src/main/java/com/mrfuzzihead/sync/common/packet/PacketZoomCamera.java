@@ -2,7 +2,7 @@ package com.mrfuzzihead.sync.common.packet;
 
 import net.minecraft.entity.player.EntityPlayer;
 
-import com.mrfuzzihead.sync.common.Sync;
+import com.mrfuzzihead.sync.Sync;
 
 import cpw.mods.fml.relauncher.Side;
 import ichun.common.core.network.AbstractPacket;
@@ -31,9 +31,7 @@ public class PacketZoomCamera extends AbstractPacket {
     }
 
     public void writeTo(ByteBuf buffer, Side side) {
-        buffer.writeInt((int) Math.floor(this.posX));
-        buffer.writeInt((int) Math.floor(this.posY));
-        buffer.writeInt((int) Math.floor(this.posZ));
+        PacketBuf.writePos(buffer, this.posX, this.posY, this.posZ);
         buffer.writeInt(this.dimID);
         buffer.writeInt(this.zoomFace);
         buffer.writeBoolean(this.zoom);
@@ -41,15 +39,32 @@ public class PacketZoomCamera extends AbstractPacket {
     }
 
     public void readFrom(ByteBuf buffer, Side side) {
-        Sync.proxy.tickHandlerClient.zoomX = buffer.readInt();
-        Sync.proxy.tickHandlerClient.zoomY = buffer.readInt();
-        Sync.proxy.tickHandlerClient.zoomZ = buffer.readInt();
-        Sync.proxy.tickHandlerClient.zoomDimension = buffer.readInt();
-        Sync.proxy.tickHandlerClient.zoomFace = buffer.readInt();
-        Sync.proxy.tickHandlerClient.zoom = buffer.readBoolean();
-        Sync.proxy.tickHandlerClient.zoomTimer = 60;
-        Sync.proxy.tickHandlerClient.zoomDeath = buffer.readBoolean();
+        PacketBuf.Pos pos = PacketBuf.readPos(buffer);
+        this.posX = pos.x;
+        this.posY = pos.y;
+        this.posZ = pos.z;
+        this.dimID = buffer.readInt();
+        this.zoomFace = buffer.readInt();
+        this.zoom = buffer.readBoolean();
+        this.zoomDeath = buffer.readBoolean();
     }
 
-    public void execute(Side side, EntityPlayer player) {}
+    public void execute(Side side, EntityPlayer player) {
+        if (side != Side.CLIENT) {
+            return;
+        }
+
+        if (Sync.proxy == null || Sync.proxy.tickHandlerClient == null) {
+            return;
+        }
+
+        Sync.proxy.tickHandlerClient.zoomX = this.posX;
+        Sync.proxy.tickHandlerClient.zoomY = this.posY;
+        Sync.proxy.tickHandlerClient.zoomZ = this.posZ;
+        Sync.proxy.tickHandlerClient.zoomDimension = this.dimID;
+        Sync.proxy.tickHandlerClient.zoomFace = this.zoomFace;
+        Sync.proxy.tickHandlerClient.zoom = this.zoom;
+        Sync.proxy.tickHandlerClient.zoomDeath = this.zoomDeath;
+        Sync.proxy.tickHandlerClient.zoomTimer = 60;
+    }
 }

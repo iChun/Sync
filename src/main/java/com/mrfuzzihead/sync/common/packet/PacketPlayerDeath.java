@@ -4,8 +4,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.entity.player.EntityPlayer;
 
+import com.mrfuzzihead.sync.Sync;
 import com.mrfuzzihead.sync.client.entity.EntityShellDestruction;
-import com.mrfuzzihead.sync.common.Sync;
 
 import cpw.mods.fml.common.network.ByteBufUtils;
 import cpw.mods.fml.relauncher.Side;

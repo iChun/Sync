@@ -45,3 +45,32 @@ sync.config.prop.allowChunkLoading.comment=Añadido por petición, el mod puede 
 sync.config.prop.hardcoreMode.comment=¿Activar crafteos Hardcore?\n0 = No\n1 = Sí\n2 = Sí, pero solo jugando en Hardcore.
 sync.config.prop.ratioRF.comment=Equivalencia Redstone Flux : Piggawatt.\n1RF = <config>PG\nPor defecto 1 RF crea 2 PG
 sync.config.prop.showAllShellInfoInGui.comment=¿Mostrar la información de todos los  carcarones en la interfaz?\n0 = No\n1 = Solo el nombre.\n2 = Sí, muestralos en toda su gloria!
+
+itemGroup.sync=Sync
+tile.Sync_ShellConstructor.name=Constructor de Cascarones
+sync.waila.showowner=Mostrar el dueño del cascarón
+sync.waila.showprogress=Mostrar el progreso de construcción
+sync.waila.showentity=Mostrar el nombre de la entidad
+sync.waila.showactive=Mostrar si está activo
+sync.waila.showpower.output=Mostrar la generación de energía
+sync.waila.state=Estado del cascarón
+sync.waila.state.syncing=Sincronizando
+sync.waila.state.occupied=Ocupado
+sync.waila.state.idle=Inactivo
+sync.waila.showstate=Mostrar el estado del cascarón
+chat.command.list.none=No hay cascarones registrados para %1$s
+chat.command.list.line=Cascarón %1$s
+chat.command.list.stored=Cascarón %1$s (descargado)
+chat.command.reset.success=%1$s restableció %2$s cascarón(es) para %3$s
+sync.config.prop.reduceHealthOnDeathSync.name=Reducir vida al sincronizar al morir
+sync.config.prop.reduceHealthOnDeathSync.comment=¿Reducir vida al sincronizar al morir (aditivo)?\n(2 = 1 corazón)
+sync.config.prop.dimensionBlacklist.name=Lista negra de dimensiones
+sync.config.prop.dimensionBlacklist.comment=Lista separada por comas de ids numéricos de dimensiones donde no se puede sincronizar los cascarones.\nEjemplo: -1,1\nDejar vacío para permitir todas las dimensiones.
+sync.config.prop.treadmillBlacklist.name=Lista negra de entidades para la cinta de correr
+sync.config.prop.treadmillBlacklist.comment=Lista separada por comas de nombres de clase completamente calificados de entidades que no pueden usar cintas de correr.\nLas subclases de una clase listada también se excluyen.\nEjemplo: net.minecraft.entity.passive.EntityPig
+sync.config.prop.keepInventoryOnSync.name=Conservar inventario al sincronizar
+sync.config.prop.keepInventoryOnSync.comment=Conservar el inventario que lleva el jugador al sincronizar en lugar de restaurar el inventario almacenado del cascarón.
+chat.sync.radial.empty=No hay cascarones disponibles.
+chat.sync.targetUnavailable=El cascarón de destino no está disponible.
+chat.sync.targetChunkUnloaded=Advertencia: El chunk de destino no está cargado. Se cargará ahora.
+chat.sync.confirmChunkUnloaded=El chunk de destino no está cargado. Sincroniza de nuevo dentro de 5 segundos para continuar de todos modos.

@@ -12,7 +12,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import com.mrfuzzihead.sync.common.Sync;
+import com.mrfuzzihead.sync.Sync;
 import com.mrfuzzihead.sync.common.shell.ShellState;
 
 import ichun.common.core.config.Config;
@@ -130,6 +130,19 @@ public class ShellStateTest {
     }
 
     @Test
+    public void tickIsNoOpAtTheRequirementEvenWithNegativePower() {
+        when(config.getSessionInt(POWER_KEY)).thenReturn(100);
+
+        ShellState state = new ShellState(0, 0, 0, 0);
+        state.buildProgress = 100.0F;
+        state.powerReceived = -5.0F;
+
+        state.tick();
+
+        assertEquals(100.0F, state.buildProgress, 0.0001F);
+    }
+
+    @Test
     public void compareToOrdersByDimensionName() {
         ShellState alpha = new ShellState(0, 0, 0, 0);
         alpha.dimName = "Alpha";
@@ -164,6 +177,18 @@ public class ShellStateTest {
     }
 
     @Test
+    public void compareToReturnsDimensionOrderWhenBothAreConstructors() {
+        ShellState first = new ShellState(0, 0, 0, 0);
+        first.dimName = "Overworld";
+        first.isConstructor = true;
+        ShellState second = new ShellState(0, 0, 0, 0);
+        second.dimName = "Overworld";
+        second.isConstructor = true;
+
+        assertEquals(0, first.compareTo(second));
+    }
+
+    @Test
     public void compareToIgnoresConstructorFlagWhenDimensionNamesDiffer() {
         ShellState constructor = new ShellState(0, 0, 0, 0);
         constructor.dimName = "Alpha";
@@ -172,15 +197,6 @@ public class ShellStateTest {
         plain.dimName = "Beta";
 
         assertTrue(constructor.compareTo(plain) < 0);
-    }
-
-    @Test
-    public void compareToReturnsZeroForForeignTypes() {
-        ShellState state = new ShellState(0, 0, 0, 0);
-        state.dimName = "Overworld";
-
-        assertEquals(0, state.compareTo("not a shell"));
-        assertEquals(0, state.compareTo(null));
     }
 
     @Test

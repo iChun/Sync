@@ -2,9 +2,9 @@ package com.mrfuzzihead.sync.common.shell;
 
 import net.minecraft.entity.player.EntityPlayer;
 
-import com.mrfuzzihead.sync.common.Sync;
+import com.mrfuzzihead.sync.Sync;
 
-public class ShellState implements Comparable {
+public class ShellState implements Comparable<ShellState> {
 
     public final int xCoord;
     public final int yCoord;
@@ -44,13 +44,8 @@ public class ShellState implements Comparable {
     }
 
     @Override
-    public int compareTo(Object arg0) {
-        if (arg0 instanceof ShellState) {
-            ShellState ss = (ShellState) arg0;
-            int dimCompare = this.dimName.compareTo(ss.dimName);
-            return dimCompare >= 0 && this.isConstructor && !ss.isConstructor ? -1 : dimCompare;
-        } else {
-            return 0;
-        }
+    public int compareTo(ShellState arg0) {
+        int dimCompare = this.dimName.compareTo(arg0.dimName);
+        return dimCompare >= 0 && this.isConstructor && !arg0.isConstructor ? -1 : dimCompare;
     }
 }

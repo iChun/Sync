@@ -2,12 +2,12 @@ package com.mrfuzzihead.sync.client.core;
 
 import net.minecraftforge.client.MinecraftForgeClient;
 
+import com.mrfuzzihead.sync.Sync;
 import com.mrfuzzihead.sync.client.entity.EntityShellDestruction;
 import com.mrfuzzihead.sync.client.render.RenderBlockPlacerItem;
 import com.mrfuzzihead.sync.client.render.RenderShellDestruction;
 import com.mrfuzzihead.sync.client.render.TileRendererDualVertical;
 import com.mrfuzzihead.sync.client.render.TileRendererTreadmill;
-import com.mrfuzzihead.sync.common.Sync;
 import com.mrfuzzihead.sync.common.core.CommonProxy;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityDualVertical;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityTreadmill;

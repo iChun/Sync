@@ -9,6 +9,7 @@ import org.lwjgl.opengl.GL11;
 import com.mrfuzzihead.sync.client.model.ModelShellConstructor;
 import com.mrfuzzihead.sync.client.model.ModelShellStorage;
 import com.mrfuzzihead.sync.client.model.ModelTreadmill;
+import com.mrfuzzihead.sync.common.block.BlockDualVertical;
 
 public class RenderBlockPlacerItem implements IItemRenderer {
 
@@ -83,7 +84,7 @@ public class RenderBlockPlacerItem implements IItemRenderer {
                 }
 
                 switch (item.getItemDamage()) {
-                    case 0:
+                    case BlockDualVertical.META_SHELL_CONSTRUCTOR:
                         Minecraft.getMinecraft()
                             .getTextureManager()
                             .bindTexture(TileRendererDualVertical.txShellConstructor);
@@ -93,7 +94,7 @@ public class RenderBlockPlacerItem implements IItemRenderer {
                             .bindTexture(TileRendererDualVertical.txShellConstructorAlpha);
                         this.modelConstructor.render(1.0F, 0.0625F, true);
                         break;
-                    case 1:
+                    case BlockDualVertical.META_SHELL_STORAGE:
                         Minecraft.getMinecraft()
                             .getTextureManager()
                             .bindTexture(TileRendererDualVertical.txShellStorage);
@@ -103,7 +104,7 @@ public class RenderBlockPlacerItem implements IItemRenderer {
                             .bindTexture(TileRendererDualVertical.txShellStorageAlpha);
                         this.modelStorage.render(1.0F, 0.0625F, true);
                         break;
-                    case 2:
+                    case BlockDualVertical.META_TREADMILL:
                         if (renderType == 0) {
                             GL11.glRotatef(90.0F, 0.0F, 1.0F, 0.0F);
                             GL11.glTranslatef(0.0F, -2.5F, 0.0F);

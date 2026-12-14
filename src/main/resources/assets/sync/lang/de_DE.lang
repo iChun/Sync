@@ -47,3 +47,30 @@ sync.config.prop.allowChunkLoading.comment=Added by request, mod is made to chun
 sync.config.prop.hardcoreMode.comment=Enable hardcore mode recipes?\n0 = No\n1 = Yes\n2 = Yes, but only on actual Hardcore mode.
 sync.config.prop.ratioRF.comment=Redstone Flux : Piggawatt ratio.\n1RF = <config>PG\nDefault is 1 RF creates 2 PG
 sync.config.prop.showAllShellInfoInGui.comment=Show info of all shells in the GUI?\n0 = No\n1 = Just the name will do\n2 = Yes, in all full blown glory!
+
+sync.waila.showowner=Hüllenbesitzer anzeigen
+sync.waila.showprogress=Konstruktionsfortschritt anzeigen
+sync.waila.showentity=Entity-Namen anzeigen
+sync.waila.showactive=Aktiv anzeigen
+sync.waila.showpower.output=Energieausgabe anzeigen
+sync.waila.state=Hüllenzustand
+sync.waila.state.syncing=Synchronisiert
+sync.waila.state.occupied=Besetzt
+sync.waila.state.idle=Leerlauf
+sync.waila.showstate=Hüllenzustand anzeigen
+chat.command.list.none=Keine Hüllen für %1$s registriert
+chat.command.list.line=Hülle %1$s
+chat.command.list.stored=Hülle %1$s (entladen)
+chat.command.reset.success=%1$s hat %2$s Hülle(n) für %3$s zurückgesetzt
+sync.config.prop.reduceHealthOnDeathSync.name=Gesundheit bei Todes-Synchronisierung reduzieren
+sync.config.prop.reduceHealthOnDeathSync.comment=Gesundheit bei Todes-Synchronisierung reduzieren (additiv)?\n(2 = 1 Herz)
+sync.config.prop.dimensionBlacklist.name=Dimensions-Blacklist
+sync.config.prop.dimensionBlacklist.comment=Kommagetrennte Liste numerischer Dimensions-IDs, in die Hüllen nicht synchronisiert werden können (oder aus denen heraus).\nBeispiel: -1,1\nLeer lassen, um alle Dimensionen zu erlauben.
+sync.config.prop.treadmillBlacklist.name=Laufband-Entity-Blacklist
+sync.config.prop.treadmillBlacklist.comment=Kommagetrennte Liste vollqualifizierter Entity-Klassennamen, die keine Laufbänder verwenden können.\nUnterklassen einer gelisteten Klasse sind ebenfalls ausgeschlossen.\nBeispiel: net.minecraft.entity.passive.EntityPig
+sync.config.prop.keepInventoryOnSync.name=Inventar bei Synchronisierung behalten
+sync.config.prop.keepInventoryOnSync.comment=Behalte das Inventar, das der Spieler trägt, bei der Synchronisierung, anstatt das gespeicherte Inventar der Hülle wiederherzustellen.
+chat.sync.radial.empty=Keine Hüllen verfügbar.
+chat.sync.targetUnavailable=Die Zielhülle ist nicht verfügbar.
+chat.sync.targetChunkUnloaded=Warnung: Der Ziel-Chunk ist nicht geladen. Er wird jetzt geladen.
+chat.sync.confirmChunkUnloaded=Der Ziel-Chunk ist nicht geladen. Sync erneut innerhalb von 5 Sekunden, um trotzdem fortzufahren.

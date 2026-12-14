@@ -47,3 +47,30 @@ sync.config.prop.allowChunkLoading.comment=Added by request, mod is made to chun
 sync.config.prop.hardcoreMode.comment=Enable hardcore mode recipes?\n0 = No\n1 = Yes\n2 = Yes, but only on actual Hardcore mode.
 sync.config.prop.ratioRF.comment=Redstone Flux : Piggawatt ratio.\n1RF = <config>PG\nDefault is 1 RF creates 2 PG
 sync.config.prop.showAllShellInfoInGui.comment=Show info of all shells in the GUI?\n0 = No\n1 = Just the name will do\n2 = Yes, in all full blown glory!
+
+sync.waila.showowner=클론 주인 표시
+sync.waila.showprogress=완성도 표시
+sync.waila.showentity=엔티티 이름 표시
+sync.waila.showactive=사용 가능 표시
+sync.waila.showpower.output=전력 출력 표시
+sync.waila.state=클론 상태
+sync.waila.state.syncing=동기화 중
+sync.waila.state.occupied=사용 중
+sync.waila.state.idle=대기 중
+sync.waila.showstate=클론 상태 표시
+chat.command.list.none=%1$s에 등록된 클론이 없습니다
+chat.command.list.line=클론 %1$s
+chat.command.list.stored=클론 %1$s (언로드됨)
+chat.command.reset.success=%1$s이(가) %3$s의 클론 %2$s개를 초기화했습니다
+sync.config.prop.reduceHealthOnDeathSync.name=사망 동기화 시 체력 감소
+sync.config.prop.reduceHealthOnDeathSync.comment=사망 동기화 시 체력 감소 (가산)?\n(2 = 하트 1개)
+sync.config.prop.dimensionBlacklist.name=차원 블랙리스트
+sync.config.prop.dimensionBlacklist.comment=클론을 동기화할 수 없는 숫자 차원 ID의 쉼표로 구분된 목록입니다.\n예: -1,1\n모든 차원을 허용하려면 비워 두세요.
+sync.config.prop.treadmillBlacklist.name=트레이드밀 엔티티 블랙리스트
+sync.config.prop.treadmillBlacklist.comment=트레이드밀을 사용할 수 없는 정규화된 엔티티 클래스 이름의 쉼표로 구분된 목록입니다.\n목록에 있는 클래스의 하위 클래스도 제외됩니다.\n예: net.minecraft.entity.passive.EntityPig
+sync.config.prop.keepInventoryOnSync.name=동기화 시 인벤토리 유지
+sync.config.prop.keepInventoryOnSync.comment=동기화 시 클론의 저장된 인벤토리를 복원하는 대신 플레이어가 가지고 있는 인벤토리를 유지합니다.
+chat.sync.radial.empty=사용 가능한 클론이 없습니다.
+chat.sync.targetUnavailable=대상 클론을 사용할 수 없습니다.
+chat.sync.targetChunkUnloaded=경고: 대상 청크가 로드되지 않았습니다. 지금 로드합니다.
+chat.sync.confirmChunkUnloaded=대상 청크가 로드되지 않았습니다. 5초 이내에 다시 동기화하면 계속 진행됩니다.

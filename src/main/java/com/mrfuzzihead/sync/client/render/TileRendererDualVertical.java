@@ -15,16 +15,16 @@ import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
 
+import com.mrfuzzihead.sync.Sync;
 import com.mrfuzzihead.sync.client.model.ModelShellConstructor;
 import com.mrfuzzihead.sync.client.model.ModelShellStorage;
-import com.mrfuzzihead.sync.common.Sync;
 import com.mrfuzzihead.sync.common.block.BlockDualVertical;
+import com.mrfuzzihead.sync.common.core.MorphCompat;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityDualVertical;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityShellConstructor;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityShellStorage;
 
 import ichun.common.core.util.EventCalendar;
-import morph.api.Api;
 
 public class TileRendererDualVertical extends TileEntitySpecialRenderer {
 
@@ -106,7 +106,7 @@ public class TileRendererDualVertical extends TileEntitySpecialRenderer {
                     this.modelStorage.txBiped = rl;
                     if (ss.playerInstance != null && ss.syncing) {
                         if (Sync.hasMorphMod) {
-                            Api.allowNextPlayerRender();
+                            MorphCompat.allowNextPlayerRender();
                         }
 
                         GL11.glPushMatrix();

@@ -52,3 +52,25 @@ sync.config.prop.allowChunkLoading.comment=Добавлено по запрос�
 sync.config.prop.hardcoreMode.comment=Включить рецепты хардкорного режима?\n0 = Нет\n1 = Да\n2 = Да, но только, если режим игры - хардкор.
 sync.config.prop.ratioRF.comment=Соотношение Redstone Flux : Piggawatt.\n1RF = <можно настроить>PG\nПо умолчанию 1 RF создаёт 2 PG
 sync.config.prop.showAllShellInfoInGui.comment=Показывать информацию о оболочках в интерфейсе?\n0 = Нет\n1 = Показывать только названия\n2 = Да, полностью!
+
+sync.waila.state=Состояние оболочки
+sync.waila.state.syncing=Синхронизация
+sync.waila.state.occupied=Занято
+sync.waila.state.idle=Бездействует
+sync.waila.showstate=Показывать состояние оболочки
+chat.command.list.none=Нет зарегистрированных оболочек для %1$s
+chat.command.list.line=Оболочка %1$s
+chat.command.list.stored=Оболочка %1$s (не загружена)
+chat.command.reset.success=%1$s сбросил оболочки (%2$s) для %3$s
+sync.config.prop.reduceHealthOnDeathSync.name=Уменьшать здоровье при синхронизации после смерти
+sync.config.prop.reduceHealthOnDeathSync.comment=Уменьшать здоровье при синхронизации после смерти (аддитивно)?\n(2 = 1 сердце)
+sync.config.prop.dimensionBlacklist.name=Чёрный список измерений
+sync.config.prop.dimensionBlacklist.comment=Разделённый запятыми список числовых ID измерений, в которые и из которых нельзя синхронизировать оболочки.\nПример: -1,1\nОставьте пустым, чтобы разрешить все измерения.
+sync.config.prop.treadmillBlacklist.name=Чёрный список сущностей для беговой дорожки
+sync.config.prop.treadmillBlacklist.comment=Разделённый запятыми список полных имён классов сущностей, которые не могут использовать беговые дорожки.\nПодклассы указанного класса также исключаются.\nПример: net.minecraft.entity.passive.EntityPig
+sync.config.prop.keepInventoryOnSync.name=Сохранять инвентарь при синхронизации
+sync.config.prop.keepInventoryOnSync.comment=Сохранять инвентарь, который несёт игрок, при синхронизации вместо восстановления сохранённого инвентаря оболочки.
+chat.sync.radial.empty=Нет доступных оболочек.
+chat.sync.targetUnavailable=Целевая оболочка недоступна.
+chat.sync.targetChunkUnloaded=Внимание: Целевой чанк не загружен. Загрузка выполняется сейчас.
+chat.sync.confirmChunkUnloaded=Целевой чанк не загружен. Повторите синхронизацию в течение 5 секунд, чтобы продолжить.

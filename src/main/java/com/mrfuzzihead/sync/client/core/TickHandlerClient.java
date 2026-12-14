@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map.Entry;
 
 import net.minecraft.client.Minecraft;
@@ -15,6 +16,7 @@ import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.entity.RenderManager;
+import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.tileentity.TileEntity;
@@ -26,9 +28,10 @@ import net.minecraftforge.client.MinecraftForgeClient;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
+import com.mrfuzzihead.sync.Sync;
 import com.mrfuzzihead.sync.client.model.ModelShellConstructor;
+import com.mrfuzzihead.sync.client.render.RenderShellDestruction;
 import com.mrfuzzihead.sync.client.render.TileRendererDualVertical;
-import com.mrfuzzihead.sync.common.Sync;
 import com.mrfuzzihead.sync.common.packet.PacketUpdatePlayerOnZoomFinish;
 import com.mrfuzzihead.sync.common.shell.ShellState;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityShellStorage;
@@ -37,6 +40,7 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent.ClientTickEvent;
 import cpw.mods.fml.common.gameevent.TickEvent.Phase;
 import cpw.mods.fml.common.gameevent.TickEvent.RenderTickEvent;
+import cpw.mods.fml.common.network.FMLNetworkEvent;
 import ichun.common.core.network.PacketHandler;
 
 public class TickHandlerClient {
@@ -67,6 +71,22 @@ public class TickHandlerClient {
     public TileEntityShellStorage lockedStorage = null;
     public ArrayList<ShellState> shells = new ArrayList<>();
     public ModelShellConstructor modelShellConstructor = new ModelShellConstructor();
+
+    private List<ShellState> radialShellsCache = null;
+    private ArrayList<ShellState> radialShellsCacheSource = null;
+    private int radialShellsCacheDimension;
+    private int radialShellsCacheAllowCrossDim;
+    private TileEntityShellStorage radialShellsCacheOrigin;
+    private int radialShellsCacheOriginX;
+    private int radialShellsCacheOriginY;
+    private int radialShellsCacheOriginZ;
+    private int radialShellsCacheOriginDimension;
+    private ShellState[] radialShellsCacheSnapshot = new ShellState[0];
+    private String[] radialShellsCacheDimNames = new String[0];
+    private boolean[] radialShellsCacheConstructors = new boolean[0];
+    private boolean[] radialShellsCacheHasPlayer = new boolean[0];
+    private boolean radialShellsDirty = true;
+    int radialShellsRebuildCount;
     public HashMap<String, Integer> refusePlayerRender = new HashMap<>();
     public boolean forceRender;
     public ResourceLocation txHome = new ResourceLocation("sync", "textures/icon/home.png");
@@ -111,7 +131,7 @@ public class TickHandlerClient {
                             this.lockedStorage.xCoord + 0.5,
                             this.lockedStorage.yCoord,
                             this.lockedStorage.zCoord + 0.5,
-                            (this.lockedStorage.face - 2) * 90.0F,
+                            this.lockedStorage.getFacingYaw(),
                             0.0F);
                     }
                 }
@@ -293,87 +313,181 @@ public class TickHandlerClient {
                     }
 
                     GL11.glPushMatrix();
-                    double radialAngle = -720.0;
-                    if (mag > magAcceptance) {
-                        double aSin = Math.toDegrees(Math.asin(Sync.proxy.tickHandlerClient.radialDeltaX));
-                        if (Sync.proxy.tickHandlerClient.radialDeltaY >= 0.0
-                            && Sync.proxy.tickHandlerClient.radialDeltaX >= 0.0) {
-                            radialAngle = aSin;
-                        } else if (Sync.proxy.tickHandlerClient.radialDeltaY < 0.0
-                            && Sync.proxy.tickHandlerClient.radialDeltaX >= 0.0) {
-                                radialAngle = 90.0 + (90.0 - aSin);
-                            } else if (Sync.proxy.tickHandlerClient.radialDeltaY < 0.0
-                                && Sync.proxy.tickHandlerClient.radialDeltaX < 0.0) {
-                                    radialAngle = 180.0 - aSin;
-                                } else if (Sync.proxy.tickHandlerClient.radialDeltaY >= 0.0
-                                    && Sync.proxy.tickHandlerClient.radialDeltaX < 0.0) {
-                                        radialAngle = 270.0 + (90.0 + aSin);
-                                    }
-                    }
-
-                    if (mag > 0.9999999) {
-                        mag = Math.round(mag);
-                    }
+                    double radialAngle = RadialMenuSelection.radialAngle(
+                        Sync.proxy.tickHandlerClient.radialDeltaX,
+                        Sync.proxy.tickHandlerClient.radialDeltaY);
 
                     GL11.glDepthMask(true);
                     GL11.glEnable(2929);
                     GL11.glEnable(3008);
-                    ArrayList<ShellState> selectedShells = new ArrayList<>(this.shells);
-                    Collections.sort(selectedShells);
-
-                    for (int i = selectedShells.size() - 1; i >= 0; i--) {
-                        ShellState state = selectedShells.get(i);
-                        if (state.playerState == null || state.dimension != mc.theWorld.provider.dimensionId
-                            && (Sync.config.getSessionInt("allowCrossDimensional") == 0
-                                || Sync.config.getSessionInt("allowCrossDimensional") == 1
-                                    && (state.dimension == 1 && mc.theWorld.provider.dimensionId != 1
-                                        || state.dimension != 1 && mc.theWorld.provider.dimensionId == 1))) {
-                            selectedShells.remove(i);
-                        }
-
-                        if (this.lockedStorage != null && this.lockedStorage.xCoord == state.xCoord
-                            && this.lockedStorage.yCoord == state.yCoord
-                            && this.lockedStorage.zCoord == state.zCoord
-                            && this.lockedStorage.getWorldObj().provider.dimensionId == state.dimension) {
-                            selectedShells.remove(i);
-                        }
-                    }
+                    List<ShellState> selectedShells = this.getRadialShells(
+                        mc.theWorld.provider.dimensionId,
+                        Sync.config.getSessionInt("allowCrossDimensional"));
 
                     ShellState selected = null;
+                    int shellCount = selectedShells.size();
+                    int[] shellPosX = new int[shellCount];
+                    int[] shellPosY = new int[shellCount];
+                    boolean hideGui = mc.gameSettings.hideGUI;
                     Sync.proxy.tickHandlerClient.forceRender = true;
-
-                    for (int i = 0; i < selectedShells.size(); i++) {
-                        double angle = (Math.PI * 2) * i / selectedShells.size();
-                        angle -= Math.toRadians(90.0);
-                        float leeway = 360.0F / selectedShells.size();
-                        boolean selectedState = false;
-                        if (mag > magAcceptance * 0.75 && (i == 0
-                            && (radialAngle < leeway / 2.0F && radialAngle >= 0.0
-                                || radialAngle > 360.0F - leeway / 2.0F)
-                            || i != 0 && radialAngle < leeway * i + leeway / 2.0F
-                                && radialAngle > leeway * i - leeway / 2.0F)) {
-                            selectedState = true;
-                            selected = selectedShells.get(i);
-                        }
-
-                        this.drawEntityOnScreen(
-                            selectedShells.get(i),
-                            selectedShells.get(i).playerState,
-                            reso.getScaledWidth() / 2 + (int) (radius * Math.cos(angle)),
-                            (reso.getScaledHeight() + 32) / 2 + (int) (radius * Math.sin(angle)),
-                            16.0F * prog + (float) (selectedState ? 6.0 * mag : 0.0),
-                            2.0F,
-                            2.0F,
-                            event.renderTickTime,
-                            selectedState);
+                    mc.gameSettings.hideGUI = true;
+                    if (shellCount > 0) {
+                        GL11.glEnable(2903);
+                        GL11.glDisable(3008);
                     }
 
-                    Sync.proxy.tickHandlerClient.forceRender = false;
+                    try {
+                        for (int i = 0; i < shellCount; i++) {
+                            double angle = RadialMenuSelection.placementAngle(i, shellCount);
+                            boolean selectedState = RadialMenuSelection.isHighlighted(i, shellCount, radialAngle, mag);
+                            if (selectedState) {
+                                selected = selectedShells.get(i);
+                            }
+
+                            int posX = reso.getScaledWidth() / 2 + (int) (radius * Math.cos(angle));
+                            int posY = (reso.getScaledHeight() + 32) / 2 + (int) (radius * Math.sin(angle));
+                            shellPosX[i] = posX;
+                            shellPosY[i] = posY;
+                            this.drawEntityOnScreen(
+                                selectedShells.get(i),
+                                selectedShells.get(i).playerState,
+                                posX,
+                                posY,
+                                16.0F * prog + (float) (selectedState ? 6.0 * mag : 0.0),
+                                2.0F,
+                                2.0F,
+                                event.renderTickTime,
+                                selectedState);
+                        }
+                    } finally {
+                        mc.gameSettings.hideGUI = hideGui;
+                        if (shellCount > 0) {
+                            GL11.glEnable(3008);
+                        }
+                        Sync.proxy.tickHandlerClient.forceRender = false;
+                    }
+
+                    this.drawHomeIcons(selectedShells, shellPosX, shellPosY);
                     this.drawSelectedShellText(reso, selected);
                     GL11.glPopMatrix();
                 }
             }
         }
+    }
+
+    /**
+     * Forces the radial shell cache to be rebuilt on the next read. The cache also detects shell list mutations on its
+     * own, so packet handlers do not need to call this; it exists for callers that know the inputs changed.
+     */
+    public void markShellsDirty() {
+        this.radialShellsDirty = true;
+    }
+
+    /**
+     * Returns the sorted, visibility-filtered shell list for the radial menu. The result is cached and only rebuilt
+     * when the filter inputs, the origin shell, or the backing shell list contents change, so the render path does not
+     * copy and sort the list every frame. Callers must treat the returned list as read-only.
+     *
+     * @param currentDimension      the dimension the player is currently in
+     * @param allowCrossDimensional the session setting: 0 hides other dimensions, 1 allows End only, 2 allows all
+     */
+    public List<ShellState> getRadialShells(int currentDimension, int allowCrossDimensional) {
+        if (!this.isRadialShellsCacheValid(currentDimension, allowCrossDimensional)) {
+            this.rebuildRadialShellsCache(currentDimension, allowCrossDimensional);
+        }
+
+        return this.radialShellsCache;
+    }
+
+    @SubscribeEvent
+    public void onClientDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        RenderShellDestruction.clearSkinCaches();
+        this.markShellsDirty();
+    }
+
+    private boolean isRadialShellsCacheValid(int currentDimension, int allowCrossDimensional) {
+        if (this.radialShellsDirty || this.radialShellsCache == null || this.radialShellsCacheSource != this.shells) {
+            return false;
+        }
+
+        if (this.radialShellsCacheDimension != currentDimension
+            || this.radialShellsCacheAllowCrossDim != allowCrossDimensional
+            || this.radialShellsCacheOrigin != this.lockedStorage) {
+            return false;
+        }
+
+        TileEntityShellStorage origin = this.lockedStorage;
+        int originX = origin == null ? 0 : origin.xCoord;
+        int originY = origin == null ? 0 : origin.yCoord;
+        int originZ = origin == null ? 0 : origin.zCoord;
+        int originDimension = origin == null || origin.getWorldObj() == null || origin.getWorldObj().provider == null
+            ? Integer.MIN_VALUE
+            : origin.getWorldObj().provider.dimensionId;
+        if (this.radialShellsCacheOriginX != originX || this.radialShellsCacheOriginY != originY
+            || this.radialShellsCacheOriginZ != originZ
+            || this.radialShellsCacheOriginDimension != originDimension) {
+            return false;
+        }
+
+        int size = this.shells.size();
+        if (this.radialShellsCacheSnapshot.length != size) {
+            return false;
+        }
+
+        for (int i = 0; i < size; i++) {
+            ShellState state = this.shells.get(i);
+            String dimName = state == null ? null : state.dimName;
+            if (this.radialShellsCacheSnapshot[i] != state
+                || this.radialShellsCacheConstructors[i] != (state != null && state.isConstructor)
+                || this.radialShellsCacheHasPlayer[i] != (state != null && state.playerState != null)
+                || !equalStrings(this.radialShellsCacheDimNames[i], dimName)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void rebuildRadialShellsCache(int currentDimension, int allowCrossDimensional) {
+        ArrayList<ShellState> orderedShells = new ArrayList<>(this.shells);
+        Collections.sort(orderedShells);
+        List<ShellState> visibleShells = RadialMenuSelection
+            .visibleShells(orderedShells, this.lockedStorage, allowCrossDimensional, currentDimension);
+
+        int size = this.shells.size();
+        ShellState[] snapshot = new ShellState[size];
+        String[] dimNames = new String[size];
+        boolean[] constructors = new boolean[size];
+        boolean[] hasPlayer = new boolean[size];
+        for (int i = 0; i < size; i++) {
+            ShellState state = this.shells.get(i);
+            snapshot[i] = state;
+            dimNames[i] = state == null ? null : state.dimName;
+            constructors[i] = state != null && state.isConstructor;
+            hasPlayer[i] = state != null && state.playerState != null;
+        }
+
+        TileEntityShellStorage origin = this.lockedStorage;
+        this.radialShellsCache = visibleShells;
+        this.radialShellsCacheSource = this.shells;
+        this.radialShellsCacheDimension = currentDimension;
+        this.radialShellsCacheAllowCrossDim = allowCrossDimensional;
+        this.radialShellsCacheOrigin = origin;
+        this.radialShellsCacheOriginX = origin == null ? 0 : origin.xCoord;
+        this.radialShellsCacheOriginY = origin == null ? 0 : origin.yCoord;
+        this.radialShellsCacheOriginZ = origin == null ? 0 : origin.zCoord;
+        this.radialShellsCacheOriginDimension = origin == null || origin.getWorldObj() == null
+            || origin.getWorldObj().provider == null ? Integer.MIN_VALUE : origin.getWorldObj().provider.dimensionId;
+        this.radialShellsCacheSnapshot = snapshot;
+        this.radialShellsCacheDimNames = dimNames;
+        this.radialShellsCacheConstructors = constructors;
+        this.radialShellsCacheHasPlayer = hasPlayer;
+        this.radialShellsDirty = false;
+        this.radialShellsRebuildCount++;
+    }
+
+    private static boolean equalStrings(String first, String second) {
+        return first == null ? second == null : first.equals(second);
     }
 
     public void updateZoom(EntityLivingBase ent, float f, boolean revert) {
@@ -478,19 +592,17 @@ public class TickHandlerClient {
         if (Sync.config.getInt("showAllShellInfoInGui") > 0) {
             if (this.radialShow) {
                 GL11.glPushMatrix();
-                GL11.glEnable(3042);
-                GL11.glBlendFunc(770, 771);
                 GL11.glTranslatef(0.0F, 0.0F, 100.0F);
                 if (state != null) {
                     float scaleee = 0.75F;
                     GL11.glScalef(scaleee, scaleee, scaleee);
                     String prefix = selected ? EnumChatFormatting.YELLOW.toString() : "";
-                    if (!state.name.equalsIgnoreCase("")) {
-                        String string = state.name;
+                    String label = RadialMenuSelection.displayName(state);
+                    if (!label.isEmpty()) {
+                        String string = prefix + label;
                         Minecraft.getMinecraft().fontRenderer.drawStringWithShadow(
-                            prefix + string,
-                            (int) (-5.0F
-                                - Minecraft.getMinecraft().fontRenderer.getStringWidth(prefix + string) / 2 * scaleee),
+                            string,
+                            (int) (-5.0F - Minecraft.getMinecraft().fontRenderer.getStringWidth(string) / 2 * scaleee),
                             5,
                             16777215);
                     }
@@ -509,38 +621,89 @@ public class TickHandlerClient {
                         string = state.dimName;
                         Minecraft.getMinecraft().fontRenderer.drawStringWithShadow(prefix + string, 8, -22, 16777215);
                     }
-
-                    if (state.isHome) {
-                        Minecraft.getMinecraft()
-                            .getTextureManager()
-                            .bindTexture(this.txHome);
-                        double pX = 10.5;
-                        double pY = -10.5;
-                        double size = 12.0;
-                        GL11.glColor4f(0.95F, 0.95F, 0.95F, 1.0F);
-                        Tessellator tessellator = Tessellator.instance;
-                        tessellator.setColorRGBA(240, 240, 240, 255);
-                        tessellator.startDrawingQuads();
-                        tessellator.addVertexWithUV(pX, pY + size, 0.0, 0.0, 0.999);
-                        tessellator.addVertexWithUV(pX + size, pY + size, 0.0, 1.0, 0.999);
-                        tessellator.addVertexWithUV(pX + size, pY, 0.0, 1.0, 0.0);
-                        tessellator.addVertexWithUV(pX, pY, 0.0, 0.0, 0.0);
-                        tessellator.draw();
-                    }
                 }
 
-                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                GL11.glDisable(3042);
                 GL11.glPopMatrix();
             }
         }
     }
 
+    private void drawHomeIcons(List<ShellState> shells, int[] posX, int[] posY) {
+        if (!this.radialShow) {
+            return;
+        }
+
+        int showAll = Sync.config.getInt("showAllShellInfoInGui");
+        if (showAll <= 0) {
+            return;
+        }
+
+        List<double[]> vertices = collectHomeIconVertices(shells, posX, posY, showAll);
+        if (vertices.isEmpty()) {
+            return;
+        }
+
+        drawHomeIconBatch(
+            Minecraft.getMinecraft()
+                .getTextureManager(),
+            this.txHome,
+            Tessellator.instance,
+            vertices);
+    }
+
+    /**
+     * Builds the home icon quad vertices in the radial frame's modelview space. The per-shell label pass translates by
+     * {@code (posX, posY, 50)}, then {@code drawShellInfo} translates by {@code (0, 0, 100)} before scaling by
+     * {@code 0.75}, or {@code 0.75 * 0.75} when coordinates are displayed, so each vertex lands at
+     * {@code (posX + scale * pX, posY + scale * pY, 150)}.
+     */
+    static List<double[]> collectHomeIconVertices(List<ShellState> shells, int[] posX, int[] posY, int showAll) {
+        List<double[]> vertices = new ArrayList<>();
+        if (shells == null || showAll <= 0) {
+            return vertices;
+        }
+
+        double scale = showAll == 2 ? 0.75 * 0.75 : 0.75;
+        double offsetX = 10.5 * scale;
+        double offsetY = -10.5 * scale;
+        double size = 12.0 * scale;
+        for (int i = 0; i < shells.size(); i++) {
+            ShellState state = shells.get(i);
+            if (state == null || !state.isHome) {
+                continue;
+            }
+
+            double x = posX[i] + offsetX;
+            double y = posY[i] + offsetY;
+            double z = 150.0;
+            vertices.add(new double[] { x, y + size, z, 0.0, 0.999 });
+            vertices.add(new double[] { x + size, y + size, z, 1.0, 0.999 });
+            vertices.add(new double[] { x + size, y, z, 1.0, 0.0 });
+            vertices.add(new double[] { x, y, z, 0.0, 0.0 });
+        }
+
+        return vertices;
+    }
+
+    static void drawHomeIconBatch(TextureManager textureManager, ResourceLocation homeTexture, Tessellator tessellator,
+        List<double[]> vertices) {
+        GL11.glEnable(3042);
+        GL11.glBlendFunc(770, 771);
+        textureManager.bindTexture(homeTexture);
+        GL11.glColor4f(0.95F, 0.95F, 0.95F, 1.0F);
+        tessellator.setColorRGBA(240, 240, 240, 255);
+        tessellator.startDrawingQuads();
+        for (double[] vertex : vertices) {
+            tessellator.addVertexWithUV(vertex[0], vertex[1], vertex[2], vertex[3], vertex[4]);
+        }
+        tessellator.draw();
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        GL11.glDisable(3042);
+    }
+
     private void drawShellConstructionPercentage(ShellState state) {
         if (this.radialShow) {
             GL11.glPushMatrix();
-            GL11.glEnable(3042);
-            GL11.glBlendFunc(770, 771);
             GL11.glTranslatef(0.0F, 0.0F, 100.0F);
             if (state != null) {
                 if (state.buildProgress < Sync.config.getSessionInt("shellConstructionPowerRequirement")) {
@@ -570,8 +733,6 @@ public class TickHandlerClient {
                 }
             }
 
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            GL11.glDisable(3042);
             GL11.glPopMatrix();
         }
     }
@@ -642,11 +803,7 @@ public class TickHandlerClient {
     private void drawEntityOnScreen(ShellState state, EntityLivingBase ent, int posX, int posY, float scale, float par4,
         float par5, float renderTick, boolean isSelected) {
         if (ent != null) {
-            boolean hideGui = Minecraft.getMinecraft().gameSettings.hideGUI;
-            Minecraft.getMinecraft().gameSettings.hideGUI = true;
-            GL11.glEnable(2903);
             GL11.glPushMatrix();
-            GL11.glDisable(3008);
             GL11.glTranslatef(posX, posY, 50.0F);
             if (Sync.config.getInt("showAllShellInfoInGui") == 2) {
                 GL11.glTranslatef(-8.0F, 0.0F, 0.0F);
@@ -707,17 +864,20 @@ public class TickHandlerClient {
             ent.rotationYawHead = f5;
             GL11.glPopMatrix();
             RenderHelper.disableStandardItemLighting();
+            GL11.glEnable(3042);
+            GL11.glBlendFunc(770, 771);
             GL11.glPushMatrix();
             GL11.glTranslatef(posX, posY, 50.0F);
             this.drawShellInfo(state, isSelected);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
             this.drawShellConstructionPercentage(state);
             GL11.glPopMatrix();
-            GL11.glEnable(3008);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            GL11.glDisable(3042);
             GL11.glDisable(32826);
             OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
             GL11.glDisable(3553);
             OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
-            Minecraft.getMinecraft().gameSettings.hideGUI = hideGui;
         }
     }
 }

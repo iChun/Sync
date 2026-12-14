@@ -11,8 +11,8 @@ import net.minecraft.world.WorldProvider;
 import org.junit.After;
 import org.junit.Before;
 
+import com.mrfuzzihead.sync.Sync;
 import com.mrfuzzihead.sync.client.core.TickHandlerClient;
-import com.mrfuzzihead.sync.common.Sync;
 import com.mrfuzzihead.sync.common.core.CommonProxy;
 import com.mrfuzzihead.sync.common.shell.ShellHandler;
 

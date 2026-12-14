@@ -8,7 +8,7 @@ public class ModelTreadmill extends ModelBase {
     public ModelRenderer track;
     public ModelRenderer footLegL;
     public ModelRenderer footLegR;
-    public ModelRenderer foorFront;
+    public ModelRenderer footFront;
     public ModelRenderer dashboard;
     public ModelRenderer supportR;
     public ModelRenderer supportL;
@@ -44,12 +44,12 @@ public class ModelTreadmill extends ModelBase {
         this.footLegR.setTextureSize(256, 128);
         this.footLegR.mirror = true;
         this.setRotation(this.footLegR, 0.0F, 0.0F, 0.0F);
-        this.foorFront = new ModelRenderer(this, 0, 0);
-        this.foorFront.addBox(-12.5F, 0.0F, 0.0F, 25, 2, 1);
-        this.foorFront.setRotationPoint(0.0F, 22.0F, -16.0F);
-        this.foorFront.setTextureSize(256, 128);
-        this.foorFront.mirror = true;
-        this.setRotation(this.foorFront, 0.0F, 0.0F, 0.0F);
+        this.footFront = new ModelRenderer(this, 0, 0);
+        this.footFront.addBox(-12.5F, 0.0F, 0.0F, 25, 2, 1);
+        this.footFront.setRotationPoint(0.0F, 22.0F, -16.0F);
+        this.footFront.setTextureSize(256, 128);
+        this.footFront.mirror = true;
+        this.setRotation(this.footFront, 0.0F, 0.0F, 0.0F);
         this.dashboard = new ModelRenderer(this, 0, 3);
         this.dashboard.addBox(-13.0F, 0.0F, 0.0F, 26, 10, 2);
         this.dashboard.setRotationPoint(0.0F, 6.0F, -15.0F);
@@ -134,7 +134,7 @@ public class ModelTreadmill extends ModelBase {
         this.track.render(f5);
         this.footLegL.render(f5);
         this.footLegR.render(f5);
-        this.foorFront.render(f5);
+        this.footFront.render(f5);
         this.dashboard.render(f5);
         this.supportR.render(f5);
         this.supportL.render(f5);
