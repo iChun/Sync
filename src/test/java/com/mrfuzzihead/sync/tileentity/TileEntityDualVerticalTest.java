@@ -10,6 +10,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -24,8 +25,8 @@ import java.lang.reflect.Method;
 
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ThreadDownloadImageData;
-import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.entity.AbstractClientPlayer;
+import net.minecraft.client.entity.EntityClientPlayerMP;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -160,6 +161,16 @@ public class TileEntityDualVerticalTest {
             field.set(target, value);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("unable to set field " + name, e);
+        }
+    }
+
+    private static void setMinecraftField(Minecraft target, String name, Object value) {
+        try {
+            Field field = Minecraft.class.getDeclaredField(name);
+            field.setAccessible(true);
+            field.set(target, value);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("unable to set Minecraft field " + name, e);
         }
     }
 
@@ -879,13 +890,17 @@ public class TileEntityDualVerticalTest {
     }
 
     @Test
-    public void resyncOnClientDownloadsTheOwnerSkin() {
+    public void resyncOnClientUsesTheLocalPlayersSkinWithoutLegacyDownload() {
         this.world.isRemote = true;
         Minecraft minecraft = mock(Minecraft.class);
-        TextureManager textures = mock(TextureManager.class);
-        when(minecraft.getTextureManager()).thenReturn(textures);
-        when(textures.getTexture(any(ResourceLocation.class))).thenReturn(mock(ThreadDownloadImageData.class));
-        try (MockedStatic<Minecraft> minecraftStatic = Mockito.mockStatic(Minecraft.class)) {
+        EntityClientPlayerMP localPlayer = mock(EntityClientPlayerMP.class);
+        ResourceLocation localSkin = new ResourceLocation("skins/local-hash");
+        when(localPlayer.getCommandSenderName()).thenReturn("Alice");
+        when(localPlayer.getLocationSkin()).thenReturn(localSkin);
+        setMinecraftField(minecraft, "thePlayer", localPlayer);
+        try (MockedStatic<Minecraft> minecraftStatic = Mockito.mockStatic(Minecraft.class);
+            MockedStatic<AbstractClientPlayer> abstractClientPlayerStatic = Mockito
+                .mockStatic(AbstractClientPlayer.class)) {
             minecraftStatic.when(Minecraft::getMinecraft)
                 .thenReturn(minecraft);
 
@@ -896,8 +911,38 @@ public class TileEntityDualVerticalTest {
 
             tile.updateEntity();
 
-            assertNotNull(tile.locationSkin);
-            assertEquals("skins/Alice", tile.locationSkin.getResourcePath());
+            assertSame(localSkin, tile.locationSkin);
+            abstractClientPlayerStatic
+                .verify(() -> AbstractClientPlayer.getDownloadImageSkin(any(), anyString()), never());
+        } finally {
+            this.world.isRemote = false;
+        }
+    }
+
+    @Test
+    public void resyncOnClientFallsBackToSteveForAnotherOwnerWithoutLegacyDownload() {
+        this.world.isRemote = true;
+        Minecraft minecraft = mock(Minecraft.class);
+        EntityClientPlayerMP localPlayer = mock(EntityClientPlayerMP.class);
+        when(localPlayer.getCommandSenderName()).thenReturn("Bob");
+        when(localPlayer.getLocationSkin()).thenReturn(new ResourceLocation("skins/bob-hash"));
+        setMinecraftField(minecraft, "thePlayer", localPlayer);
+        try (MockedStatic<Minecraft> minecraftStatic = Mockito.mockStatic(Minecraft.class);
+            MockedStatic<AbstractClientPlayer> abstractClientPlayerStatic = Mockito
+                .mockStatic(AbstractClientPlayer.class)) {
+            minecraftStatic.when(Minecraft::getMinecraft)
+                .thenReturn(minecraft);
+
+            TestDualVertical tile = createTile(0, 64, 0);
+            tile.setPlayerName("Alice");
+            tile.resync = true;
+            tile.resyncPlayer = -20;
+
+            tile.updateEntity();
+
+            assertSame(AbstractClientPlayer.locationStevePng, tile.locationSkin);
+            abstractClientPlayerStatic
+                .verify(() -> AbstractClientPlayer.getDownloadImageSkin(any(), anyString()), never());
         } finally {
             this.world.isRemote = false;
         }

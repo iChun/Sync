@@ -3,6 +3,7 @@ package com.mrfuzzihead.sync.common.tileentity;
 import java.util.Arrays;
 
 import net.minecraft.block.Block;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.item.EntityItem;
@@ -122,8 +123,7 @@ public abstract class TileEntityDualVertical extends EnergyHandlerBase implement
             }
 
             if (this.worldObj.isRemote) {
-                this.locationSkin = AbstractClientPlayer.getLocationSkin(this.getPlayerName());
-                AbstractClientPlayer.getDownloadImageSkin(this.locationSkin, this.getPlayerName());
+                this.locationSkin = this.clientSkinForOwner();
             }
         }
 
@@ -575,6 +575,27 @@ public abstract class TileEntityDualVertical extends EnergyHandlerBase implement
      */
     protected boolean needsPlayerNbtOnClient() {
         return false;
+    }
+
+    /**
+     * Returns the client skin texture for this shell without triggering 1.7.10's legacy skin downloader. Vanilla
+     * {@link AbstractClientPlayer#getDownloadImageSkin} hardcodes
+     * {@code http://skins.minecraft.net/MinecraftSkins/...},
+     * which no longer resolves; every call spawns a background thread that fails with UnknownHostException. The local
+     * player's skin is already loaded through the modern SkinManager, so reuse it when the shell belongs to the local
+     * player and fall back to the default Steve texture otherwise.
+     */
+    @SideOnly(Side.CLIENT)
+    private ResourceLocation clientSkinForOwner() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc != null && mc.thePlayer != null
+            && this.getPlayerName() != null
+            && this.getPlayerName()
+                .equalsIgnoreCase(mc.thePlayer.getCommandSenderName())
+            && mc.thePlayer.getLocationSkin() != null) {
+            return mc.thePlayer.getLocationSkin();
+        }
+        return AbstractClientPlayer.locationStevePng;
     }
 
     /**

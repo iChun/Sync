@@ -82,10 +82,11 @@ public class TileRendererDualVertical extends TileEntitySpecialRenderer {
                         true,
                         !sc.getPlayerName()
                             .equalsIgnoreCase(""));
-                    GL11.glDisable(2884);
+                    // Backface culling stays enabled: the frame is built from closed cuboids whose touching faces are
+                    // coplanar; drawing both sides makes those seams z-fight (the alpha pass renders the glass
+                    // overlay).
                     Minecraft.getMinecraft().renderEngine.bindTexture(txShellConstructor);
                     this.modelConstructor.render(doorProg, 0.0625F, false);
-                    GL11.glEnable(2884);
                 } else {
                     Minecraft.getMinecraft().renderEngine.bindTexture(txShellConstructorAlpha);
                     this.modelConstructor.render(doorProg, 0.0625F, true);
@@ -161,10 +162,8 @@ public class TileRendererDualVertical extends TileEntitySpecialRenderer {
                     this.modelStorage.powered = ss.isPowered();
                     this.modelStorage.isHomeUnit = ss.isHomeUnit;
                     this.modelStorage.renderInternals(prog, 0.0625F);
-                    GL11.glDisable(2884);
                     Minecraft.getMinecraft().renderEngine.bindTexture(txShellStorage);
                     this.modelStorage.render(prog, 0.0625F, false);
-                    GL11.glEnable(2884);
                 } else {
                     Minecraft.getMinecraft().renderEngine.bindTexture(txShellStorageAlpha);
                     this.modelStorage.render(prog, 0.0625F, true);

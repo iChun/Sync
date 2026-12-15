@@ -28,6 +28,7 @@ import com.mrfuzzihead.sync.common.tileentity.TileEntityShellConstructor;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityShellStorage;
 import com.mrfuzzihead.sync.common.tileentity.TileEntityTreadmill;
 
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.Side;
 import ichun.common.core.EntityHelperBase;
@@ -143,6 +144,13 @@ public final class ServerGameTests {
             @Override
             public void run() {
                 checkTreadmillDefaults();
+            }
+        });
+        runSafely("optional mod detection", new Check() {
+
+            @Override
+            public void run() {
+                checkOptionalModDetection();
             }
         });
         runSafely("packet channels", new Check() {
@@ -635,6 +643,12 @@ public final class ServerGameTests {
     // ---------------------------------------------------------------------------------------------------------
     // IMC treadmill defaults (the mod registers these itself in init; IMC failures are silent)
     // ---------------------------------------------------------------------------------------------------------
+
+    private static void checkOptionalModDetection() {
+        check("Morph detection matches the loaded mod", Sync.hasMorphMod == Loader.isModLoaded("Morph"));
+        check("CoFH Core detection matches the loaded mod", Sync.hasCoFHCore == Loader.isModLoaded("CoFHCore"));
+        check("iChunUtil is always loaded", Loader.isModLoaded("iChunUtil"));
+    }
 
     private static void checkTreadmillDefaults() {
         check(

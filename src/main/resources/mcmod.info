@@ -19,6 +19,6 @@
 		"requiredMods": ["iChunUtil"],
 		"dependencies": [],
 		"dependants": [],
-		"useDependencyInformation": true
+		"useDependencyInformation": false
 	}]
 }

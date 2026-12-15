@@ -39,7 +39,11 @@ import com.mrfuzzihead.sync.common.tileentity.TileEntityTreadmill;
 import ichun.common.core.config.Config;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
+import mcp.mobius.waila.api.IWailaDataProvider;
 import mcp.mobius.waila.api.IWailaRegistrar;
+import mcp.mobius.waila.api.impl.ConfigHandler;
+import mcp.mobius.waila.api.impl.ModuleRegistrar;
+import mcp.mobius.waila.cbcore.LangUtil;
 
 /**
  * Headless tests for the WAILA body text. The provider only reads tile entity state, the config handler and the
@@ -300,6 +304,37 @@ public class WailaShellProviderTest {
         verify(registrar).addConfig("Sync", "sync.showactive", "sync.waila.showactive");
         verify(registrar).addConfig("Sync", "sync.showpower.output", "sync.waila.showpower.output");
         verify(registrar).addConfig("Sync", "sync.showstate", "sync.waila.showstate");
+    }
+
+    @Test
+    public void callbackRegisterWorksWithTheRealWailaRegistrar() {
+        ModuleRegistrar registrar = ModuleRegistrar.instance();
+        ArrayList<IWailaDataProvider> previous = registrar.bodyBlockProviders.remove(BlockDualVertical.class);
+        try (MockedStatic<LangUtil> lang = Mockito.mockStatic(LangUtil.class);
+            MockedStatic<ConfigHandler> configHandler = Mockito.mockStatic(ConfigHandler.class)) {
+            lang.when(() -> LangUtil.translateG(any(String.class), any(), any()))
+                .thenReturn("Translated");
+            configHandler.when(ConfigHandler::instance)
+                .thenReturn(mock(ConfigHandler.class));
+
+            WailaShellProvider.callbackRegister(registrar);
+
+            List<IWailaDataProvider> providers = registrar.bodyBlockProviders.get(BlockDualVertical.class);
+            assertTrue("the real WAILA registrar did not receive the shell body provider", providers != null);
+            boolean found = false;
+            for (IWailaDataProvider provider : new ArrayList<>(providers)) {
+                if (provider instanceof WailaShellProvider) {
+                    found = true;
+                }
+            }
+            assertTrue("WailaShellProvider was not registered on BlockDualVertical", found);
+        } finally {
+            if (previous == null) {
+                registrar.bodyBlockProviders.remove(BlockDualVertical.class);
+            } else {
+                registrar.bodyBlockProviders.put(BlockDualVertical.class, previous);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ everything else

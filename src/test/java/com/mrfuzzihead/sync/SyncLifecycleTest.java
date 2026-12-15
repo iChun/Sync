@@ -437,7 +437,7 @@ public class SyncLifecycleTest {
     }
 
     @Test
-    public void preLoadAddsTheClientSettingsOnTheClient() throws Exception {
+    public void preLoadCreatesTheClientOnlySettings() throws Exception {
         seedLoaderInstance();
 
         EventBus forgeBus = mock(EventBus.class);
@@ -452,10 +452,6 @@ public class SyncLifecycleTest {
         File configFile = new File("sync-test.cfg");
         FMLPreInitializationEvent event = mock(FMLPreInitializationEvent.class);
         when(event.getSuggestedConfigurationFile()).thenReturn(configFile);
-
-        ichun.common.core.CommonProxy previousIChunProxy = iChunUtil.proxy;
-        ichun.common.core.CommonProxy iChunProxy = mock(ichun.common.core.CommonProxy.class);
-        iChunUtil.proxy = iChunProxy;
 
         EventBus originalBus = swapEventBus(forgeBus);
         try (MockedStatic<ConfigHandler> configHandler = Mockito.mockStatic(ConfigHandler.class);
@@ -482,17 +478,7 @@ public class SyncLifecycleTest {
                 eq(1),
                 eq(0),
                 eq(2));
-
-            ArgumentCaptor<KeyBind> binds = ArgumentCaptor.forClass(KeyBind.class);
-            verify(iChunProxy, times(2)).registerKeyBind(binds.capture(), isNull());
-            List<Integer> keyIndexes = new ArrayList<>();
-            for (KeyBind bind : binds.getAllValues()) {
-                keyIndexes.add(bind.keyIndex);
-            }
-            assertTrue(keyIndexes.contains(-100));
-            assertTrue(keyIndexes.contains(-99));
         } finally {
-            iChunUtil.proxy = previousIChunProxy;
             swapEventBus(originalBus);
         }
     }
@@ -505,9 +491,14 @@ public class SyncLifecycleTest {
         Sync.proxy = proxy;
         Sync.treadmillEntityHashMap.clear();
 
+        FMLCommonHandler fmlInstance = mock(FMLCommonHandler.class);
+        when(fmlInstance.getEffectiveSide()).thenReturn(Side.SERVER);
         try (MockedStatic<ForgeChunkManager> chunkManager = Mockito.mockStatic(ForgeChunkManager.class);
             MockedStatic<Loader> loader = Mockito.mockStatic(Loader.class);
-            MockedStatic<FMLInterModComms> imc = Mockito.mockStatic(FMLInterModComms.class)) {
+            MockedStatic<FMLInterModComms> imc = Mockito.mockStatic(FMLInterModComms.class);
+            MockedStatic<FMLCommonHandler> fml = Mockito.mockStatic(FMLCommonHandler.class)) {
+            fml.when(FMLCommonHandler::instance)
+                .thenReturn(fmlInstance);
             loader.when(() -> Loader.isModLoaded("Morph"))
                 .thenReturn(false);
             loader.when(() -> Loader.isModLoaded("CoFHCore"))
@@ -532,6 +523,65 @@ public class SyncLifecycleTest {
 
             assertEquals(Integer.valueOf(4), Sync.treadmillEntityHashMap.get(EntityWolf.class));
             assertEquals(Integer.valueOf(2), Sync.treadmillEntityHashMap.get(EntityPig.class));
+        }
+    }
+
+    @Test
+    public void loadDetectsPresentOptionalMods() throws Exception {
+        CommonProxy proxy = mock(CommonProxy.class);
+        Sync.proxy = proxy;
+        Sync.treadmillEntityHashMap.clear();
+
+        FMLCommonHandler fmlInstance = mock(FMLCommonHandler.class);
+        when(fmlInstance.getEffectiveSide()).thenReturn(Side.SERVER);
+        try (MockedStatic<ForgeChunkManager> chunkManager = Mockito.mockStatic(ForgeChunkManager.class);
+            MockedStatic<Loader> loader = Mockito.mockStatic(Loader.class);
+            MockedStatic<FMLInterModComms> imc = Mockito.mockStatic(FMLInterModComms.class);
+            MockedStatic<FMLCommonHandler> fml = Mockito.mockStatic(FMLCommonHandler.class)) {
+            fml.when(FMLCommonHandler::instance)
+                .thenReturn(fmlInstance);
+            loader.when(() -> Loader.isModLoaded("Morph"))
+                .thenReturn(true);
+            loader.when(() -> Loader.isModLoaded("CoFHCore"))
+                .thenReturn(true);
+
+            new Sync().load(null);
+
+            assertTrue(Sync.hasMorphMod);
+            assertTrue(Sync.hasCoFHCore);
+        }
+    }
+
+    @Test
+    public void loadRegistersClientKeyBindsAfterPreInitialization() throws Exception {
+        CommonProxy proxy = mock(CommonProxy.class);
+        Sync.proxy = proxy;
+        Sync.treadmillEntityHashMap.clear();
+
+        FMLCommonHandler fmlInstance = mock(FMLCommonHandler.class);
+        when(fmlInstance.getEffectiveSide()).thenReturn(Side.CLIENT);
+        ichun.common.core.CommonProxy previousIChunProxy = iChunUtil.proxy;
+        ichun.common.core.CommonProxy iChunProxy = mock(ichun.common.core.CommonProxy.class);
+        iChunUtil.proxy = iChunProxy;
+        try (MockedStatic<ForgeChunkManager> chunkManager = Mockito.mockStatic(ForgeChunkManager.class);
+            MockedStatic<Loader> loader = Mockito.mockStatic(Loader.class);
+            MockedStatic<FMLInterModComms> imc = Mockito.mockStatic(FMLInterModComms.class);
+            MockedStatic<FMLCommonHandler> fml = Mockito.mockStatic(FMLCommonHandler.class)) {
+            fml.when(FMLCommonHandler::instance)
+                .thenReturn(fmlInstance);
+
+            new Sync().load(null);
+
+            ArgumentCaptor<KeyBind> binds = ArgumentCaptor.forClass(KeyBind.class);
+            verify(iChunProxy, times(2)).registerKeyBind(binds.capture(), isNull());
+            List<Integer> keyIndexes = new ArrayList<>();
+            for (KeyBind bind : binds.getAllValues()) {
+                keyIndexes.add(bind.keyIndex);
+            }
+            assertTrue(keyIndexes.contains(-100));
+            assertTrue(keyIndexes.contains(-99));
+        } finally {
+            iChunUtil.proxy = previousIChunProxy;
         }
     }
 

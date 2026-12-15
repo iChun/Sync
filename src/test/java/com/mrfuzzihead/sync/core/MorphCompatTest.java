@@ -1,7 +1,11 @@
 package com.mrfuzzihead.sync.core;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 import org.junit.Test;
 import org.mockito.MockedStatic;
@@ -34,6 +38,17 @@ public class MorphCompatTest {
             assertFalse(MorphCompat.hasMorph("Bob"));
             api.verify(() -> morph.api.Api.hasMorph("Bob", false));
         }
+    }
+
+    @Test
+    public void morphApiExposesTheWrappedMethods() throws Exception {
+        Method hasMorph = morph.api.Api.class.getMethod("hasMorph", String.class, boolean.class);
+        assertTrue("hasMorph must be static", Modifier.isStatic(hasMorph.getModifiers()));
+        assertEquals(boolean.class, hasMorph.getReturnType());
+
+        Method allowNextPlayerRender = morph.api.Api.class.getMethod("allowNextPlayerRender");
+        assertTrue("allowNextPlayerRender must be static", Modifier.isStatic(allowNextPlayerRender.getModifiers()));
+        assertEquals(void.class, allowNextPlayerRender.getReturnType());
     }
 
     @Test

@@ -229,8 +229,6 @@ public class Sync implements IConfigUser {
             Integer.MAX_VALUE);
         if (FMLCommonHandler.instance()
             .getEffectiveSide() == Side.CLIENT) {
-            iChunUtil.proxy.registerKeyBind(new KeyBind(-100, false, false, false, false), null);
-            iChunUtil.proxy.registerKeyBind(new KeyBind(-99, false, false, false, false), null);
             config.setCurrentCategory(
                 "clientOnly",
                 "sync.config.cat.clientOnly.name",
@@ -326,6 +324,13 @@ public class Sync implements IConfigUser {
     @EventHandler
     public void load(FMLInitializationEvent event) {
         proxy.initTickHandlers();
+        // iChunUtil creates its client keybind list in its own pre-initialization; registering here (after every
+        // mod's pre-initialization has finished) keeps the radial selection binds working regardless of mod order.
+        if (FMLCommonHandler.instance()
+            .getEffectiveSide() == Side.CLIENT) {
+            iChunUtil.proxy.registerKeyBind(new KeyBind(-100, false, false, false, false), null);
+            iChunUtil.proxy.registerKeyBind(new KeyBind(-99, false, false, false, false), null);
+        }
         ForgeChunkManager.setForcedChunkLoadingCallback(this, new ChunkLoadHandler());
         hasMorphMod = Loader.isModLoaded("Morph");
         hasCoFHCore = Loader.isModLoaded("CoFHCore");

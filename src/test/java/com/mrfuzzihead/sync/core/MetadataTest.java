@@ -84,10 +84,17 @@ public class MetadataTest {
             }
         }
         assertTrue("mcmod.info requiredMods must name iChunUtil", declaresIchunUtil);
+    }
+
+    @Test
+    public void mcmodInfoLeavesDependencyOrderingToTheModAnnotation() {
+        JsonObject entry = modEntry();
 
         assertTrue("mcmod.info has no 'useDependencyInformation' field", entry.has("useDependencyInformation"));
-        assertTrue(
-            "useDependencyInformation must be true or FML ignores requiredMods",
+        assertFalse(
+            "useDependencyInformation must be false so FML parses @Mod.dependencies: the annotation carries "
+                + "required-after:iChunUtil@[4.0.0,) (load order + version range) and the optional after:... entries, "
+                + "while the mcmod.info list has no ordering qualifiers",
             entry.get("useDependencyInformation")
                 .getAsBoolean());
     }

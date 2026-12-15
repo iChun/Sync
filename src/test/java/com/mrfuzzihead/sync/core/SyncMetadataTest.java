@@ -113,8 +113,8 @@ public class SyncMetadataTest {
         String dependencies = mod.dependencies();
 
         assertTrue(
-            "dependencies must hard-require iChunUtil: " + dependencies,
-            dependencies.contains("required-after:iChunUtil"));
+            "dependencies must hard-require iChunUtil >= 4.0.0: " + dependencies,
+            dependencies.contains("required-after:iChunUtil@[4.0.0,)"));
         assertTrue("dependencies must order after CoFHCore: " + dependencies, dependencies.contains("after:CoFHCore"));
         assertTrue("dependencies must order after Waila: " + dependencies, dependencies.contains("after:Waila"));
         assertTrue("dependencies must order after Morph: " + dependencies, dependencies.contains("after:Morph"));
